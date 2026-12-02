@@ -2,6 +2,79 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.31.0",
+   "date": "2026-12-01",
+   "items": [
+    "Meal checker: about 165 everyday store foods to build a day from, screened against your rules. Winter squashes are one food; spaghetti squash is its own.",
+    "Plan and shopping list: Fill from any meal, as well as from what's in your pantry.",
+    "Pantry: add items from a store receipt (paste the text), with Undo that receipt.",
+    "Recipes you add by hand: the how-to box takes several lines.",
+    "Lite shows routine steps too, like a walk. Steps with no moment and no clock time show under Today, whenever it happens. Lite also has a folded Rest of today's routine for steps not on Lite.",
+    "New Sunset moment on Lite, from your location or a guess from your time zone.",
+    "Supplements & routine: each item has When, without a clock time (On waking, meals, Sunset, Bedtime), and Show on: Lite and Quick. New supplements no longer start as Waiting on provider.",
+    "If the app opens on Quick or Lite, Today on the bottom bar goes there too.",
+    "New under More: Since my last visit. How often you took each supplement and did each routine step, what you logged eating, changes and notes, from the day after your last visit. No labs. Print, save as PDF, download or copy.",
+    "Pantry: items you added show just the name and a colored dot if there's a food warning. Tap the dot for the warning, or hide one that's wrong for that item. Tap edit for section, label details and remove.",
+    "Food checks: \"gluten free\", \"dairy-free\", \"free of soy\", \"no added sugar\" and \"without eggs\" no longer flag the food that's left out. Baking soda, club soda and soda water don't count as soda.",
+    "The app no longer reloads for an update while you're in the middle of something."
+   ]
+  },
+  {
+   "v": "0.30.0",
+   "date": "2026-11-30",
+   "items": [
+    "New, optional and off until you turn it on: More, then Your own AI. The app still has no AI. If you already use Claude, ChatGPT or Gemini, it makes a summary of only the parts you tick (food rules, medicines, this week's meals, pantry, last 14 days, labs, notes) plus a question, ready to copy and paste. Buttons copy it and open each app.",
+    "For people with a developer API key: Ask from inside the app sends that same text straight from your device to the company you pick and shows the answer. The key stays on this device and is never put in backups, copied settings or computer sync. Answers can be saved to Notes; they never change your settings.",
+    "The setup guide has a Your own AI step (off by default).",
+    "Supplements & routine: each item folds to one line (name, dose, times, how often); tap to open and edit.",
+    "Lite: tap the time next to I'm up, Done eating or Going to bed to change it (for when you tapped late).",
+    "Supplements & routine: Pending reads Waiting on provider, with a box on each item to clear it.",
+    "Lite: a larger × next to I'm up, Done eating and Going to bed undoes them."
+   ]
+  },
+  {
+   "v": "0.29.0",
+   "date": "2026-11-28",
+   "items": [
+    "Meals from your pantry: Today and Tomorrow pick lunch and dinner from what you have and say what each still needs. Change one to see what each choice needs.",
+    "One tap adds what's missing to your grocery list. Lite's Eating now shows the planned meal first.",
+    "Pantry > Meals: Build a meal from what I have, using only foods that fit your rules.",
+    "Each meal card says which food rule it trips and why.",
+    "Low-mold is now two lists: Tier 1 (wider, closer to Break the Mold) and an optional, stricter Tier 2.",
+    "Grocery mode: the top bar sits below the phone's clock and the page behind it doesn't scroll.",
+    "\"Limit\" and \"Keep small\" are now called \"Keep occasional\".",
+    "Build a day has about 165 more everyday US store foods (meats, fish and shellfish, dairy, beans, grains, squashes, greens, fruit, dried fruit, nuts, oils, sweeteners). Each one is checked against your own food rules and packs, so nothing is marked off unless your rules say so.",
+    "Fixed: a new version arriving while you were logging a meal or typing reloaded the app and lost your place. It now waits until the app goes to the background.",
+    "Pantry > Plan: Fill from any meal plans your days from every meal that fits your rules, not just what you have, and the shopping list shows what to buy.",
+    "Pantry: Add from a receipt. Copy the receipt's text from a photo (iPhone Live Text or Google Lens) and paste it. It ticks the items it recognizes, understands common receipt short forms, and you confirm before anything is added. An Undo button takes a receipt back off right after you add it.",
+    "Fixed: How to make it, when you add a meal by hand, is a multi-line box, and steps keep their line breaks on the meal card."
+   ]
+  },
+  {
+   "v": "0.28.2",
+   "date": "2026-11-28",
+   "items": [
+    "Lite: water looks and works like Today and Quick, and the check-in sits right under it.",
+    "Lite: slimmer water box with smaller buttons.",
+    "The backup reminder now shows on Lite and Today too, not just Quick."
+   ]
+  },
+  {
+   "v": "0.28.1",
+   "date": "2026-11-28",
+   "items": [
+    "Quick no longer shows the home-screen data warning. It's still under More, Phone settings, and the backup reminder still appears when a backup is due."
+   ]
+  },
+  {
+   "v": "0.28.0",
+   "date": "2026-11-28",
+   "items": [
+    "The evening check-in (how you felt today) is now on Quick and Lite too.",
+    "Lite: removed the Pantry button at the bottom, since Pantry is on the bottom bar."
+   ]
+  },
+  {
    "v": "0.27.1",
    "date": "2026-11-28",
    "items": [

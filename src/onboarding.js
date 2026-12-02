@@ -5,7 +5,7 @@
 const SETUP_STEPS = [
   ["welcome","Welcome"],["about","What you're managing"],["foods","Foods to avoid"],["meds","Medicines and supplements"],["labs","Lab results"],
   ["day","Your day"],["routine","Your routine"],["household","Who you cook for"],["kitchen","Your kitchen"],["pantry","What's in your kitchen"],
-  ["reminders","Reminders"],["done","All set"]];
+  ["reminders","Reminders"],["ai","Your own AI (optional)"],["done","All set"]];
 /* Health conditions offered, and the starter food list each one turns on. The lists are drafts until a clinician reviews them. */
 const SETUP_CONDITIONS = [
   ["blood_sugar","Blood sugar: diabetes, prediabetes or insulin resistance","blood_sugar",["cdc-carbs","cdc-drinks"]],
@@ -149,11 +149,11 @@ function setupBody(id){
     ${(()=>{ const D = allDiag(), ids = Object.keys(D); return ids.length ? `<div class="su-grid">${ids.map(did=>suCk(`data-diag="${did}"`, diagOn(did), esc(D[did].name),
       esc(D[did].about)+(D[did].qs.length?" Adds "+D[did].qs.length+" question"+(D[did].qs.length===1?"":"s")+" to your doctor list.":"")+(D[did].src?" Sources: "+esc(D[did].src)+".":""))).join("")}</div>` : ""; })()}
     <details class="su-more"><summary>Add a diagnosis that isn't listed</summary>
-      <p class="muted">Type the foods it means you avoid or keep small, separated by commas. The meal checker, pantry and meals will flag them. You can turn each one off later.</p>
+      <p class="muted">Type the foods it means you avoid or keep occasional, separated by commas. The meal checker, pantry and meals will flag them. You can turn each one off later.</p>
       <label>Diagnosis<input type="text" id="dg-name" maxlength="80" placeholder="e.g. Gout"></label>
       <div class="grid2">
         <label>Foods to avoid<input type="text" id="dg-avoid" placeholder="e.g. organ meats, beer"></label>
-        <label>Foods to keep small<input type="text" id="dg-limit" placeholder="e.g. red meat, shellfish"></label>
+        <label>Foods to keep occasional<input type="text" id="dg-limit" placeholder="e.g. red meat, shellfish"></label>
       </div>
       <label>Questions for your doctor <small class="muted" style="font-weight:400">optional, one per line</small><textarea id="dg-qs" rows="2"></textarea></label>
       <div><button class="btn ghost" data-diagadd="1">Add it</button></div>
@@ -179,7 +179,7 @@ function setupBody(id){
     ${typed.length?`<div><b>Also on your list</b><div class="chips" style="margin-top:6px">${typed.map(([x,i])=>`<span class="chip ${x.level==="avoid"?"pending":""}">${esc(x.label||x.word)} <button class="linkbtn" style="padding:0 0 0 6px" data-su-xdel="${i}" aria-label="Remove ${esc(x.label||x.word)}">✕</button></span>`).join("")}</div></div>`:""}
     <div class="grid2">
       <label>Other foods to avoid <small class="muted" style="font-weight:400">Separate with commas</small><input type="text" id="su-avoid" placeholder="e.g. paprika, mushrooms"></label>
-      <label>Foods to keep small <small class="muted" style="font-weight:400">Flagged as "limit"</small><input type="text" id="su-limit" placeholder="e.g. potatoes, dried fruit"></label>
+      <label>Foods to keep occasional <small class="muted" style="font-weight:400">Flagged as "keep occasional"</small><input type="text" id="su-limit" placeholder="e.g. potatoes, dried fruit"></label>
     </div>
     <label>Foods you know are fine for you <small class="muted" style="font-weight:400">Never flagged, even if a list would catch them</small><input type="text" id="su-ok" placeholder="e.g. coconut, cilantro"></label>
     <div><button class="btn ghost" id="su-foodsAdd">Add these</button></div>
@@ -319,6 +319,14 @@ function setupBody(id){
         <div><button class="btn ghost" id="notifyBtn">Allow reminders in this browser</button></div>`}
     ${typeof openOnHtml==="function"?`<h3>Start page</h3><div>${openOnHtml("quick", true)}${openOnHtml("lite", true)}</div><small class="muted">Quick is one page of big buttons for water, supplements and meals. Lite shows only what's next: tap I'm up or Eating now, and it lists what to take with that moment. Pick one, or neither to open on Today. Handy on a phone.</small>`:""}`;
   }
+  if(id==="ai"){
+    const A = typeof aiState==="function" ? aiState() : {on:false};
+    return `
+    <h2>Your own AI (optional)</h2>
+    <p class="muted">all systems you has no AI built in, and it never sends your information anywhere. If you already use Claude, ChatGPT or Gemini, the app can make a summary of the parts you pick, ready to paste in, for meal ideas, checking a recipe, or questions for your visit.</p>
+    <div class="su-grid">${suCk('data-su-ai', A.on, "Show the Your own AI page", "Under More. You pick what goes in each time. Leave it off if you'd rather not use AI.")}</div>
+    <small class="muted">People with a developer API key can also ask from inside the app. That's set up on the page itself, and the key stays on this device.</small>`;
+  }
   // done
   const cond = [...SETUP_CONDITIONS.filter(c=>packs.has(c[2])).map(c=>c[1].split(":")[0]), ...Object.entries(allDiag()).filter(([k])=>diagOn(k)).map(([,D])=>D.short||D.name)];
   const avoid = (R.extra||[]).filter(x=>x.level==="avoid").map(x=>x.label||x.word);
@@ -338,6 +346,7 @@ function setupBody(id){
       ${line("Kitchen", S.burners+" burner"+(S.burners==1?"":"s")+(S.oven?", oven":", no oven")+(S.freezer===false?", no freezer":", freezer")+", cook day "+DAYS_LONG[Number(S.cookDay)||0], "kitchen")}
       ${line("Pantry", nPan||pk ? nPan+" item"+(nPan===1?"":"s")+" ticked" : "", "pantry")}
       ${line("Reminders", Object.keys(S.on).filter(k=>S.on[k]).length+" kinds on", "reminders")}
+      ${line("Your own AI", (S.ai||{}).on ? "on, under More" : "off", "ai")}
     </ul>
     <div><button class="linkbtn" data-su-go="1">Go through every step again</button></div>
     <h3>Good next steps</h3>
@@ -384,7 +393,7 @@ function setupParseList(text){
 }
 function setupListHtml(){
   if(!SU_LIST.length) return "";
-  const sel = (r,i)=>`<select data-su-li="${i}" data-su-lf="level">${[["avoid","Avoid"],["limit","Limit"],["ask","Check first"],["ok","Fine"]].map(([v,n])=>`<option value="${v}" ${r.level===v?"selected":""}>${n}</option>`).join("")}</select>`;
+  const sel = (r,i)=>`<select data-su-li="${i}" data-su-lf="level">${[["avoid","Avoid"],["limit","Keep occasional"],["ask","Check first"],["ok","Fine"]].map(([v,n])=>`<option value="${v}" ${r.level===v?"selected":""}>${n}</option>`).join("")}</select>`;
   return `<div class="tablewrap"><table class="rep"><thead><tr><th>Add</th><th>Food</th><th>Counts as</th></tr></thead><tbody>
     ${SU_LIST.map((r,i)=>`<tr><td><input type="checkbox" data-su-li="${i}" data-su-lf="on" ${r.on?"checked":""} aria-label="Add ${esc(r.word)}"></td>
       <td><input type="text" data-su-li="${i}" data-su-lf="word" value="${esc(r.word)}" style="min-width:9em">${r.preset?`<small class="muted">Uses the ${esc((HH.PRESETS.find(x=>x[0]===r.preset)||[])[1])} group</small>`:""}${r.why?`<small class="muted">${esc(r.why)}</small>`:""}</td><td>${sel(r,i)}</td></tr>`).join("")}
@@ -517,6 +526,7 @@ view.addEventListener("change", e=>{
     R.extra = (R.extra||[]).filter(y=>y.preset!==x[0]);
     if(t.checked) R.extra.push({word:x[1].toLowerCase(), label:x[1], level:"avoid", why:"Added in setup", pat:x[2], src:x[3], preset:x[0]});
     logRule((t.checked?"Added ":"Removed ")+x[1]+(t.checked?" (avoid)":" from flagged foods")); save(); return; }
+  if(d.suAi!==undefined){ aiState().on = t.checked; if(!t.checked) aiForgetAll(); save(); return; }
   if(d.suFreezer){ S.freezer = t.checked; S.on.pull = t.checked; save(); return; }
   if(d.suLi!==undefined){ const r = SU_LIST[+d.suLi]; if(!r) return; r[d.suLf] = d.suLf==="on" ? t.checked : t.value;
     if(d.suLf==="word"){ const g = groupFor(t.value); r.preset = g && HH.PRESETS.some(x=>x[0]===g[0]) ? g[0] : ""; }

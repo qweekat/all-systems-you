@@ -45,9 +45,10 @@ body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
     if (f.indexOf("pantry") === 0) cur = h === "grocery" || /[?&]grocery/.test(location.search) ? "grocery" : "pantry";
     else if (f.indexOf("checker") === 0) cur = "checker";
     else if (f.indexOf("sources") === 0) cur = "more";
-    else cur = h === "today" || h === "quick" || h === "tomorrow" || h === "" ? "today" : "more";
+    else cur = h === "today" || h === "quick" || h === "lite" || h === "start" || h === "tomorrow" || h === "" ? "today" : "more";
     document.querySelectorAll(".botnav a").forEach(function(a){ if (a.dataset.nav === cur) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
   }
+  try { var on = localStorage.getItem("dh.openOn") || ""; if (on === "lite" || on === "quick") { var t = document.querySelector('.botnav a[data-nav="today"]'); if (t) t.setAttribute("href", "index.html#start"); } } catch (_) {}
   mark(); window.addEventListener("hashchange", mark); window.addEventListener("dh-nav", mark);
   document.addEventListener("click", function(e){ var a = e.target.closest && e.target.closest('a[href*="grocery"]'); if (a) try { sessionStorage.setItem("open-grocery", "1"); } catch (_) {} }, true);
 })();
@@ -109,6 +110,9 @@ assert '/*ONBOARDING*/' in helper
 ONBOARD = open(os.path.join(here, 'onboarding.js')).read()
 assert '/*PANTRYITEMS*/[]' in ONBOARD
 helper = helper.replace('/*ONBOARDING*/', ONBOARD.replace('/*PANTRYITEMS*/[]', json.dumps(pantry_items(tpl))))
+# Optional "Your own AI" page: off until the person turns it on; the app itself has no AI.
+assert '/*AIHELPER*/' in helper
+helper = helper.replace('/*AIHELPER*/', open(os.path.join(here, 'ai-helper.js')).read())
 assert '/*PACKPATS*/{}' in helper
 helper = helper.replace('/*PACKPATS*/{}', json.dumps(pack_pats(packs)))
 assert '/*APPVERSION*/"dev"' in helper and '/*CHANGES*/[]' in helper

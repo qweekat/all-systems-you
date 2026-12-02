@@ -75,6 +75,11 @@ textarea { width: 100%; min-height: 160px; resize: vertical; }
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; }
 .checks label { display: flex; gap: 8px; align-items: flex-start; padding: 4px 2px; cursor: pointer; border-radius: 6px; }
 .checks label:hover { background: var(--sunk); }
+.wdot { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; vertical-align: middle; cursor: pointer; background: var(--note); margin-left: 4px; }
+.wdot.avoid { background: var(--bad); } .wdot.ask, .wdot.limit { background: var(--warn); }
+.wbox { display: grid; gap: 6px; margin-top: 6px; }
+.pedit { display: grid; gap: 6px; margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.prow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .checks input { margin-top: 4px; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
 .checks .loc { color: var(--ok); font-size: 0.75rem; font-weight: 700; }
 .warn-line { font-size: 0.85rem; }
@@ -114,9 +119,9 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   .card { border: 0; padding: 0; }
 }
 /* Grocery mode: the shopping list full screen, big rows to tap in the store. */
-#grocery { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto; padding: 12px max(16px, env(safe-area-inset-left, 0px)) 32px; }
+#grocery { position: fixed; inset: 0; z-index: 1000; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; padding: 0 max(16px, env(safe-area-inset-left, 0px)) calc(32px + env(safe-area-inset-bottom, 0px)); }
 #grocery[hidden] { display: none; }
-#grocery .gbar { position: sticky; top: 0; background: var(--bg); display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
+#grocery .gbar { position: sticky; top: 0; background: var(--bg); display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: calc(8px + env(safe-area-inset-top, 0px)) 0 8px; border-bottom: 1px solid var(--line); }
 #grocery h3 { margin: 16px 0 6px; font-size: .95rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .gitem { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 14px; margin: 6px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1.15rem; text-align: left; }
 .gitem .box { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--accent); display: grid; place-items: center; color: var(--on-accent); }
@@ -157,12 +162,19 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       </div>
       <div id="custom-warn"></div>
       <div id="label-form"></div>
+      <details class="small" id="receipt-box" style="margin-top:8px"><summary><b>Add from a receipt</b></summary>
+        <p class="small muted">On an iPhone, open the receipt photo, press and hold on the text, tap Select All, then Copy (Live Text). On Android, use Google Lens: Text, then Copy. Paste it here, or type what you bought, one per line.</p>
+        <textarea id="receipt-text" rows="6" style="width:100%" placeholder="ORG BNLS CHKN BRST   8.99&#10;SWT POTATOES 2.31&#10;CUCUMBER 1.29"></textarea>
+        <div class="row"><button class="btn" id="btn-receipt">Read it</button></div>
+        <div id="receipt-out"></div>
+      </details>
     </div>
     <div id="pantry-groups" class="panel"></div>
   </section>
 
   <!-- 2. Meals -->
   <section class="panel" id="p-meals" data-panel="meals" hidden>
+    <details class="card" id="build-box" style="margin-bottom:12px"><summary><b>Build a meal from what I have</b> <span class="small muted">only foods that fit your rules</span></summary><div id="meal-build"></div></details>
     <div class="row spread">
       <div class="chips" id="meal-filter"></div>
       <span class="small muted">Fiber and glycemic load are for your plate, scored the same way as the Meal Plan Checker.</span>
@@ -179,9 +191,10 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
           <label for="days">Days</label>
           <input type="number" id="days" min="1" max="14" value="7" style="width: 5em">
           <button class="btn primary" id="btn-fill">Fill these days from my pantry</button>
+          <button class="btn" id="btn-fillany">Fill from any meal</button>
           <button class="btn" id="btn-helper" hidden>Use my planned week</button>
         </div>
-        <p class="small muted">Fill picks a breakfast, lunch, dinner, snack and evening treat for each day, favoring what you already have. It keeps to your bean servings per day.</p>
+        <p class="small muted">Fill picks a breakfast, lunch, dinner, snack and evening treat for each day, favoring what you already have. Fill from any meal ignores your pantry and mixes in every meal that fits your rules, and the shopping list shows what to buy. Both keep to your bean servings per day.</p>
         <div id="plan-stats" class="row"></div>
         <div id="plan-list"></div>
       </div>
@@ -221,7 +234,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
         </div>
         <label class="small muted" for="new-ings">Ingredients, one per line, like "1 can chickpeas"</label>
         <textarea id="new-ings"></textarea>
-        <input type="text" id="new-steps" placeholder="How to make it (optional)" aria-label="How to make it">
+        <label class="small muted" for="new-steps">How to make it (optional), each step on its own line</label>
+        <textarea id="new-steps" placeholder="1. Brown the meat with the onion..." aria-label="How to make it" style="min-height:100px"></textarea>
         <div id="new-warn"></div>
         <div class="row"><button class="btn primary" id="btn-save-meal">Save meal</button></div>
       </div>
@@ -269,14 +283,14 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   const STARTER_PACKS = {
     blood_sugar: { name: 'Blood sugar (draft)', rules: [
       ['ok', 'sweet potato(?:es)?|blood sugars?|sugar[- ]free|no added sugar|unsweetened', '', ''],
-      ['avoid', 'sodas?|soft drinks?|sweet tea|energy drinks?|sports drinks?|colas?|lemonade', 'Sweetened drinks', 'Raise blood sugar fast. Water, sparkling water, or unsweetened tea instead.', ['cdc-drinks']],
+      ['avoid', '(?<!baking |club )sodas?(?! water)|soft drinks?|sweet tea|energy drinks?|sports drinks?|colas?|lemonade', 'Sweetened drinks', 'Raise blood sugar fast. Water, sparkling water, or unsweetened tea instead.', ['cdc-drinks']],
       ['limit', 'juices?|smoothies?', 'Juice', 'Fruit without its fiber raises blood sugar fast. Whole fruit instead.', ['cdc-drinks']],
       ['limit', 'brown sugar|cane sugar|coconut sugar|powdered sugar|sugar|honey|maple(?: syrup)?|molasses|corn syrup|agave(?: syrup| nectar)?|candy|candies|syrup|frosting|icing|jam|jelly|caramel|dessert|ice cream|sorbet|cookies?|cakes?|pastr(?:y|ies)|donuts?|doughnuts?|brownies?', 'Sweets and sugar', 'Small amounts, with a meal, not on their own.', ['cdc-carbs']],
       ['limit', 'white bread|bagels?|white rice|crackers?|pretzels?|(?<!sweet )potato(?:es)?|french fries|fries|potato chips|corn flakes|instant oatmeal', 'Fast starches', 'These raise blood sugar quickly. Pair with protein and fiber, and keep portions small.', ['cdc-carbs', 'atkinson-2008']],
       ['limit', 'dried fruits?|raisins?|dates(?! syrup| sugar)|prunes?', 'Dried fruit', 'Concentrated sugar. A small handful at most.', ['cdc-carbs']],
       ['note', 'alcohol|wine|beer|liquor|vodka|whiske?y|rum|tequila|cocktails?', 'Alcohol', 'Can cause low blood sugar with some diabetes medicines, especially on an empty stomach.', ['cdc-carbs']],
     ] },
-    low_mold: { name: 'Low-mold (draft)', rules: [
+    low_mold: { name: 'Low-mold, Tier 1 (draft)', rules: [
       ['ok', 'cream cheese|fresh mozzarella|black pepper', '', ''],
       ['avoid', 'mushrooms?|shiitakes?|portobellos?|cremini|morels?|chanterelles?', 'Mushrooms', 'Fungi. Most low-mold diets leave them out.', ['break-the-mold']],
       ['avoid', 'yeast|nutritional yeast|brewer\'?s yeast', 'Yeast', 'Common on low-mold diets\' avoid lists.', ['break-the-mold']],
@@ -289,6 +303,22 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       ['avoid', 'dried fruits?|prunes?|raisins?|dates(?! syrup| sugar)|craisins?|fruit leather', 'Dried fruit', 'Often carries mold.', ['break-the-mold']],
       ['avoid', 'alcohol|wine|beer|liquor|vodka|whiske?y|rum|tequila|cocktails?|sake|hard cider|cider|mead|kombucha|kvass', 'Alcohol and fermented drinks', 'Fermented with yeast.', ['break-the-mold']],
       ['ask', 'miso|tempeh|natto|soy sauce|tamari|fish sauce|kefir|sour cream|buttermilk', 'Fermented foods', 'Some low-mold plans allow these later. Check your own plan.', ['break-the-mold']],
+      ['avoid', 'brown sugar|cane sugar|coconut sugar|powdered sugar|sugar|honey|maple syrup|molasses|corn syrup|candy|candies|syrup|frosting|icing|jam|jelly|caramel|dessert|ice cream|sorbet|(?<!baking |club )sodas?(?! water)|sweetened', 'Sweets and sweetened drinks', 'Break the Mold Tier 1 avoids sweets and anything sweetened.', ['break-the-mold']],
+      ['avoid', 'bread|breadcrumbs|bagels?|rolls?|buns?|pizza|baked goods|pastr(?:y|ies)|muffins?|cakes?|cookies?|croissants?|biscuits?|donuts?|doughnuts?|white rice|crackers?|pretzels?', 'Leavened bread, baked goods and simple carbs', 'Break the Mold Tier 1.', ['break-the-mold']],
+      ['avoid', '(?<!sweet )potato(?:es)?|french fries|fries|potato chips', 'Potatoes', 'Break the Mold Tier 1. Sweet potato instead.', ['break-the-mold']],
+      ['avoid', 'grapes?|cantaloupes?', 'Grapes and cantaloupe', 'Break the Mold Tier 1.', ['break-the-mold']],
+      ['avoid', 'fruit juices?|juices?|black tea|oolong', 'Juice and fermented teas', 'Break the Mold avoids fruit juice and fermented (black and oolong) teas.', ['break-the-mold']],
+    ] },
+    mold_tier2: { name: 'Low-mold, Tier 2 (stricter, draft)', rules: [
+      ['ok', 'plain yogh?urts?|yogh?urts?', '', ''],
+      ['ask', 'lemon juice|lime juice|lemons?|limes?', 'Lemon or lime', 'Tier 2 cuts all fruit. The summary does not say whether a squeeze for flavor is OK. Ask your provider.', ['break-the-mold']],
+      ['avoid', 'fruits?|apples?|bananas?|berr(?:y|ies)|raspberr(?:y|ies)|blackberr(?:y|ies)|blueberr(?:y|ies)|strawberr(?:y|ies)|kiwis?|persimmons?|oranges?|mangos?|mangoes|pears?|cherr(?:y|ies)|melons?|plums?|peach(?:es)?|apricots?|pineapples?|cranberr(?:y|ies)|grapefruits?|grapes?', 'All fruit', 'Break the Mold Tier 2.', ['break-the-mold']],
+      ['avoid', 'sweet potato(?:es)?|yams?|winter squash|butternut|acorn squash|kabocha|delicata|pumpkins?|beets?|green peas|english peas|garden peas|parsnips?|plantains?|corn', 'Starchy vegetables', 'Break the Mold Tier 2.', ['break-the-mold']],
+      ['avoid', 'quinoa|buckwheat|groats|kasha|rice|oats?|oatmeal|granola|millet|amaranth|sorghum|teff|barley|wheat|grains?|pasta|noodles?|flour|cereal|tortillas?', 'All grains', 'Break the Mold Tier 2, quinoa and buckwheat included.', ['break-the-mold']],
+      ['avoid', 'fermented|kimchi|sauerkraut|miso|tempeh|natto|kefir|kombucha', 'Fermented foods', 'Break the Mold Tier 2.', ['break-the-mold']],
+      ['avoid', 'walnuts?|pecans?|cashews?|hazelnuts?|macadamias?|almonds?|pine nuts?|nuts', 'Shelled nuts', 'Break the Mold Tier 2.', ['break-the-mold']],
+      ['avoid', 'ketchup|bbq sauce|barbecue sauce|relish|mustard|hot sauce|salad dressings?|dressings?|chutney|teriyaki|sweet chili sauce', 'Vinegar or sugar condiments', 'Break the Mold Tier 2.', ['break-the-mold']],
+      ['avoid', 'sour cream|buttermilk|cr[eè]me fra[iî]che', 'Soured milk products', 'Break the Mold Tier 2. Plain yogurt is fine.', ['break-the-mold']],
     ] },
     gluten_free: { name: 'Gluten-free (draft)', rules: [
       ['ok', 'gluten[- ]free|buckwheat', '', ''],
@@ -326,7 +356,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     try { return [{ level: 'avoid', re: new RegExp('(?<![\\p{L}\\p{N}])(?:' + b.pat + ')(?![\\p{L}\\p{N}])', 'giu'), label: 'Food break: ' + b.label, why: 'You are taking a break from this until ' + untilText(b) + '.', src: b.src || [] }]; } catch (e) { return []; }
   });
   // Filled in at build time from sources.json.
-  const SOURCES = {"fda-grapefruit": {"short": "U.S. Food and Drug Administration", "url": "https://www.fda.gov/consumers/consumer-updates/grapefruit-juice-and-some-drugs-dont-mix", "status": "cited"}, "ods-vitamin-k": {"short": "NIH Office of Dietary Supplements", "url": "https://ods.od.nih.gov/factsheets/VitaminK-HealthProfessional/", "status": "cited"}, "fda-licorice": {"short": "U.S. Food and Drug Administration", "url": "https://www.drugs.com/fda-consumer/black-licorice-trick-or-treat-198.html", "status": "cited"}, "mayo-maoi": {"short": "Mayo Clinic", "url": "https://www.mayoclinic.org/diseases-conditions/depression/expert-answers/maois/faq-20058035", "status": "cited"}, "cdc-carbs": {"short": "U.S. Centers for Disease Control and Prevention", "url": "https://www.cdc.gov/diabetes/healthy-eating/choosing-healthy-carbs.html", "status": "cited"}, "cdc-drinks": {"short": "U.S. Centers for Disease Control and Prevention", "url": "https://www.cdc.gov/healthy-weight-growth/rethink-your-drink/index.html", "status": "cited"}, "atkinson-2008": {"short": "International Tables of Glycemic Index and Glycemic Load Values", "url": "https://doi.org/10.2337/dc08-1239", "status": "cited"}, "usda-fdc": {"short": "U.S. Department of Agriculture", "url": "https://fdc.nal.usda.gov/", "status": "cited"}, "celiac-sources": {"short": "Celiac Disease Foundation", "url": "https://celiac.org/gluten-free-living/what-is-gluten/sources-of-gluten/", "status": "cited"}, "nci-aflatoxin": {"short": "National Cancer Institute", "url": "https://www.cancer.gov/about-cancer/causes-prevention/risk/substances/aflatoxins", "status": "cited"}, "break-the-mold": {"short": "Break the Mold", "url": "", "status": "cited"}, "glucose-revolution": {"short": "Glucose Revolution", "url": "https://www.simonandschuster.com/books/Glucose-Revolution/Jessie-Inchauspe/9781982179410", "status": "cited"}, "glucose-goddess-hacks": {"short": "Jessie Inchausp\u00e9, glucosegoddess.com", "url": "https://www.glucosegoddess.com/", "status": "cited"}, "fast-like-a-girl": {"short": "Fast Like a Girl", "url": "https://www.penguinrandomhouse.com/books/710817/fast-like-a-girl-by-dr-mindy-pelz/", "status": "cited"}, "ifm-detox-guide": {"short": "The Institute for Functional Medicine, 2017", "url": "", "status": "cited"}, "ifm-detox-planner": {"short": "The Institute for Functional Medicine, 2015", "url": "", "status": "reference"}, "ifm-cardiometabolic": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-gi-gl": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-micronutrients": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-histamine": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-lean-protein": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-smoothie": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-anti-candida": {"short": "The Institute for Functional Medicine, 2023", "url": "", "status": "reference"}, "safm-fiber": {"short": "Purpose Inc., The School of Applied Functional Medicine", "url": "", "status": "reference"}, "mailoo-2017": {"short": "Lysine for Herpes Simplex Prophylaxis", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6419779", "status": "cited"}, "griffith-1987": {"short": "Success of L-Lysine Therapy in Frequently Recurrent Herpes simplex Infection", "url": "https://doi.org/10.1159/000248823", "status": "cited"}, "fda-allergens": {"short": "U.S. Food and Drug Administration", "url": "https://www.fda.gov/food/buy-store-serve-safe-food/food-allergies-what-you-need-know", "status": "cited"}, "household": {"short": "U.S. Federal Trade Commission", "url": "https://www.ftc.gov/business-guidance/resources/mobile-health-app-developers-ftc-best-practices", "status": "cited"}, "owasp-password-storage": {"short": "OWASP Foundation", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html", "status": "cited"}, "nist-sp-800-132": {"short": "National Institute of Standards and Technology", "url": "https://doi.org/10.6028/NIST.SP.800-132", "status": "cited"}, "nist-sp-800-108": {"short": "National Institute of Standards and Technology", "url": "https://doi.org/10.6028/NIST.SP.800-108r1-upd1", "status": "cited"}, "rfc-2104": {"short": "Internet Engineering Task Force", "url": "https://www.rfc-editor.org/rfc/rfc2104", "status": "cited"}, "noaa-last-freeze": {"short": "NOAA Climate.gov", "url": "https://www.climate.gov/LastFreeze", "status": "cited"}, "psu-cool-warm": {"short": "Penn State Extension", "url": "https://extension.psu.edu/cool-season-vs-warm-season-vegetables", "status": "cited"}, "niddk-nafld-diet": {"short": "National Institute of Diabetes and Digestive and Kidney Diseases", "url": "https://www.niddk.nih.gov/health-information/liver-disease/nafld-nash/eating-diet-nutrition", "status": "cited"}, "aasld-2023-masld": {"short": "AASLD Practice Guidance on the clinical assessment and management of nonalcoholic fatty liver disease", "url": "https://doi.org/10.1097/HEP.0000000000000323", "status": "cited"}, "easl-2024-masld": {"short": "EASL-EASD-EASO Clinical Practice Guidelines on the management of metabolic dysfunction-associated steatotic liver disease (MASLD)", "url": "https://karger.com/ofa/article/17/4/374/906475/EASL-EASD-EASO-Clinical-Practice-Guidelines-on-the", "status": "cited"}, "fda-neti": {"short": "U.S. Food and Drug Administration", "url": "https://www.fda.gov/consumers/consumer-updates/rinsing-your-sinuses-neti-pots-safe", "status": "cited"}};
+  const SOURCES = {"fda-grapefruit": {"short": "U.S. Food and Drug Administration", "url": "https://www.fda.gov/consumers/consumer-updates/grapefruit-juice-and-some-drugs-dont-mix", "status": "cited"}, "ods-vitamin-k": {"short": "NIH Office of Dietary Supplements", "url": "https://ods.od.nih.gov/factsheets/VitaminK-HealthProfessional/", "status": "cited"}, "fda-licorice": {"short": "U.S. Food and Drug Administration", "url": "https://www.drugs.com/fda-consumer/black-licorice-trick-or-treat-198.html", "status": "cited"}, "mayo-maoi": {"short": "Mayo Clinic", "url": "https://www.mayoclinic.org/diseases-conditions/depression/expert-answers/maois/faq-20058035", "status": "cited"}, "cdc-carbs": {"short": "U.S. Centers for Disease Control and Prevention", "url": "https://www.cdc.gov/diabetes/healthy-eating/choosing-healthy-carbs.html", "status": "cited"}, "cdc-drinks": {"short": "U.S. Centers for Disease Control and Prevention", "url": "https://www.cdc.gov/healthy-weight-growth/rethink-your-drink/index.html", "status": "cited"}, "atkinson-2008": {"short": "International Tables of Glycemic Index and Glycemic Load Values", "url": "https://doi.org/10.2337/dc08-1239", "status": "cited"}, "usda-fdc": {"short": "U.S. Department of Agriculture", "url": "https://fdc.nal.usda.gov/", "status": "cited"}, "celiac-sources": {"short": "Celiac Disease Foundation", "url": "https://celiac.org/gluten-free-living/what-is-gluten/sources-of-gluten/", "status": "cited"}, "nci-aflatoxin": {"short": "National Cancer Institute", "url": "https://www.cancer.gov/about-cancer/causes-prevention/risk/substances/aflatoxins", "status": "cited"}, "break-the-mold": {"short": "Break the Mold", "url": "", "status": "cited"}, "glucose-revolution": {"short": "Glucose Revolution", "url": "https://www.simonandschuster.com/books/Glucose-Revolution/Jessie-Inchauspe/9781982179410", "status": "cited"}, "glucose-goddess-hacks": {"short": "Jessie Inchausp\u00e9, glucosegoddess.com", "url": "https://www.glucosegoddess.com/", "status": "cited"}, "fast-like-a-girl": {"short": "Fast Like a Girl", "url": "https://www.penguinrandomhouse.com/books/710817/fast-like-a-girl-by-dr-mindy-pelz/", "status": "cited"}, "ifm-detox-guide": {"short": "The Institute for Functional Medicine, 2017", "url": "", "status": "cited"}, "ifm-detox-planner": {"short": "The Institute for Functional Medicine, 2015", "url": "", "status": "reference"}, "ifm-cardiometabolic": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-gi-gl": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-micronutrients": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-histamine": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-lean-protein": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-smoothie": {"short": "The Institute for Functional Medicine, 2022", "url": "", "status": "reference"}, "ifm-anti-candida": {"short": "The Institute for Functional Medicine, 2023", "url": "", "status": "reference"}, "safm-fiber": {"short": "Purpose Inc., The School of Applied Functional Medicine", "url": "", "status": "reference"}, "mailoo-2017": {"short": "Lysine for Herpes Simplex Prophylaxis", "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC6419779", "status": "cited"}, "griffith-1987": {"short": "Success of L-Lysine Therapy in Frequently Recurrent Herpes simplex Infection", "url": "https://doi.org/10.1159/000248823", "status": "cited"}, "fda-allergens": {"short": "U.S. Food and Drug Administration", "url": "https://www.fda.gov/food/buy-store-serve-safe-food/food-allergies-what-you-need-know", "status": "cited"}, "household": {"short": "U.S. Federal Trade Commission", "url": "https://www.ftc.gov/business-guidance/resources/mobile-health-app-developers-ftc-best-practices", "status": "cited"}, "owasp-password-storage": {"short": "OWASP Foundation", "url": "https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html", "status": "cited"}, "nist-sp-800-132": {"short": "National Institute of Standards and Technology", "url": "https://doi.org/10.6028/NIST.SP.800-132", "status": "cited"}, "nist-sp-800-108": {"short": "National Institute of Standards and Technology", "url": "https://doi.org/10.6028/NIST.SP.800-108r1-upd1", "status": "cited"}, "rfc-2104": {"short": "Internet Engineering Task Force", "url": "https://www.rfc-editor.org/rfc/rfc2104", "status": "cited"}, "noaa-last-freeze": {"short": "NOAA Climate.gov", "url": "https://www.climate.gov/LastFreeze", "status": "cited"}, "psu-cool-warm": {"short": "Penn State Extension", "url": "https://extension.psu.edu/cool-season-vs-warm-season-vegetables", "status": "cited"}, "niddk-nafld-diet": {"short": "National Institute of Diabetes and Digestive and Kidney Diseases", "url": "https://www.niddk.nih.gov/health-information/liver-disease/nafld-nash/eating-diet-nutrition", "status": "cited"}, "aasld-2023-masld": {"short": "AASLD Practice Guidance on the clinical assessment and management of nonalcoholic fatty liver disease", "url": "https://doi.org/10.1097/HEP.0000000000000323", "status": "cited"}, "easl-2024-masld": {"short": "EASL-EASD-EASO Clinical Practice Guidelines on the management of metabolic dysfunction-associated steatotic liver disease (MASLD)", "url": "https://karger.com/ofa/article/17/4/374/906475/EASL-EASD-EASO-Clinical-Practice-Guidelines-on-the", "status": "cited"}, "fda-neti": {"short": "U.S. Food and Drug Administration", "url": "https://www.fda.gov/consumers/consumer-updates/rinsing-your-sinuses-neti-pots-safe", "status": "cited"}, "anthropic-api": {"short": "Anthropic", "url": "https://platform.claude.com/docs/", "status": "cited"}, "openai-api": {"short": "OpenAI", "url": "https://platform.openai.com/docs/", "status": "cited"}, "gemini-api": {"short": "Google", "url": "https://ai.google.dev/gemini-api/docs", "status": "cited"}};
   const RULES_SOURCE = 'Starter lists on: ' + (Object.entries(STARTER_PACKS).filter(([id]) => PACKS_ON.includes(id)).map(([, p]) => p.name).join(', ') || 'none') + '.' + (BREAKS_ON.length ? ' Food breaks on: ' + BREAKS_ON.map(b => b.label + ' until ' + untilText(b)).join(', ') + '.' : '') + ' Change them on My rules in all systems you.';
   // Your own rules go first: "never flag" words, then words you added, then the built-in list.
   const RULES = [...BREAK_RULES, ...USER_OK, ...USER_EXTRA, ...BUILTIN_RULES.map(r => ({ ...r, why: r.why.replace('2 hours', spacingText) }))];
@@ -338,7 +368,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
 var HH = (function(){
   "use strict";
   // Starter lists, filled in at build time from the checker: {id:{name, avoid:[...], ok:[...]}}
-  var PACKS = {"blood_sugar": {"name": "Blood sugar", "avoid": ["sodas?|soft drinks?|sweet tea|energy drinks?|sports drinks?|colas?|lemonade"], "ok": ["sweet potato(?:es)?|blood sugars?|sugar[- ]free|no added sugar|unsweetened"]}, "low_mold": {"name": "Low-mold", "avoid": ["mushrooms?|shiitakes?|portobellos?|cremini|morels?|chanterelles?", "yeast|nutritional yeast|brewer'?s yeast", "vinegar|balsamic|vinaigrettes?|ketchup|bbq sauce|barbecue sauce|hot sauce|sriracha|worcestershire", "pickles?|pickled|relish|capers|sauerkraut|kimchi", "aged cheeses?|cheddar|parmesan|parmigiano|pecorino|romano|gouda|swiss cheese|gruy[e\u00e8]re|brie|camembert|blue cheese|bleu cheese|gorgonzola|roquefort|manchego|provolone|asiago|havarti|colby|monterey jack|pepper jack", "peanuts?(?: butter| oil)?|groundnuts?|pistachios?", "corn(?: tortillas?| chips| syrup| starch| flour| oil)?|cornmeal|cornstarch|polenta|grits|popcorn|masa|hominy|tortilla chips", "dried fruits?|prunes?|raisins?|dates(?! syrup| sugar)|craisins?|fruit leather", "alcohol|wine|beer|liquor|vodka|whiske?y|rum|tequila|cocktails?|sake|hard cider|cider|mead|kombucha|kvass"], "ok": ["cream cheese|fresh mozzarella|black pepper"]}, "gluten_free": {"name": "Gluten-free", "avoid": ["wheat|barley|rye|spelt|farro|semolina|couscous|bulgur|seitan|malt(?:ed)?|durum"], "ok": ["gluten[- ]free|buckwheat"]}, "low_arginine": {"name": "Low-arginine for cold sores / HSV", "avoid": ["nuts?|nut butters?|almonds?|walnuts?|cashews?|pecans?|hazelnuts?|filberts?|pistachios?|brazil nuts?|macadamias?|pine nuts?|peanuts?(?: butter)?|trail mix", "chia(?: seeds?)?|flax(?:seeds?)?|ground flax|linseeds?|sesame(?: seeds?| oil)?|tahini|pumpkin seeds?|pepitas?|sunflower seeds?|hemp(?: seeds?| hearts)?", "beans?|chickpeas?|garbanzos?|hummus|falafel|lentils?|dal|dhal|split peas?|edamame|soy(?:beans?| milk| protein)?|tofu|tempeh|mung(?: beans?| bean noodles?)?|bean noodles?|bean pasta|lentil pasta|chickpea pasta|edamame (?:noodles?|pasta)", "chocolate|cacao|cocoa"], "ok": ["green beans?|string beans?|wax beans?|coffee beans?|vanilla beans?|cocoa butter|nut[- ]free|peanut[- ]free"]}, "medicines": {"name": "Medicine and food warnings", "avoid": [], "ok": []}};
+  var PACKS = {"blood_sugar": {"name": "Blood sugar", "avoid": ["(?<!baking |club )sodas?(?! water)|soft drinks?|sweet tea|energy drinks?|sports drinks?|colas?|lemonade"], "ok": ["sweet potato(?:es)?|blood sugars?|sugar[- ]free|no added sugar|unsweetened"]}, "low_mold": {"name": "Low-mold, Tier 1", "avoid": ["mushrooms?|shiitakes?|portobellos?|cremini|morels?|chanterelles?", "yeast|nutritional yeast|brewer'?s yeast", "vinegar|balsamic|vinaigrettes?|ketchup|bbq sauce|barbecue sauce|hot sauce|sriracha|worcestershire", "pickles?|pickled|relish|capers|sauerkraut|kimchi", "aged cheeses?|cheddar|parmesan|parmigiano|pecorino|romano|gouda|swiss cheese|gruy[e\u00e8]re|brie|camembert|blue cheese|bleu cheese|gorgonzola|roquefort|manchego|provolone|asiago|havarti|colby|monterey jack|pepper jack", "peanuts?(?: butter| oil)?|groundnuts?|pistachios?", "corn(?: tortillas?| chips| syrup| starch| flour| oil)?|cornmeal|cornstarch|polenta|grits|popcorn|masa|hominy|tortilla chips", "dried fruits?|prunes?|raisins?|dates(?! syrup| sugar)|craisins?|fruit leather", "alcohol|wine|beer|liquor|vodka|whiske?y|rum|tequila|cocktails?|sake|hard cider|cider|mead|kombucha|kvass", "brown sugar|cane sugar|coconut sugar|powdered sugar|sugar|honey|maple syrup|molasses|corn syrup|candy|candies|syrup|frosting|icing|jam|jelly|caramel|dessert|ice cream|sorbet|(?<!baking |club )sodas?(?! water)|sweetened", "bread|breadcrumbs|bagels?|rolls?|buns?|pizza|baked goods|pastr(?:y|ies)|muffins?|cakes?|cookies?|croissants?|biscuits?|donuts?|doughnuts?|white rice|crackers?|pretzels?", "(?<!sweet )potato(?:es)?|french fries|fries|potato chips", "grapes?|cantaloupes?", "fruit juices?|juices?|black tea|oolong"], "ok": ["cream cheese|fresh mozzarella|black pepper"]}, "mold_tier2": {"name": "Low-mold, Tier 2 (stricter, draft)", "avoid": ["fruits?|apples?|bananas?|berr(?:y|ies)|raspberr(?:y|ies)|blackberr(?:y|ies)|blueberr(?:y|ies)|strawberr(?:y|ies)|kiwis?|persimmons?|oranges?|mangos?|mangoes|pears?|cherr(?:y|ies)|melons?|plums?|peach(?:es)?|apricots?|pineapples?|cranberr(?:y|ies)|grapefruits?|grapes?", "sweet potato(?:es)?|yams?|winter squash|butternut|acorn squash|kabocha|delicata|pumpkins?|beets?|green peas|english peas|garden peas|parsnips?|plantains?|corn", "quinoa|buckwheat|groats|kasha|rice|oats?|oatmeal|granola|millet|amaranth|sorghum|teff|barley|wheat|grains?|pasta|noodles?|flour|cereal|tortillas?", "fermented|kimchi|sauerkraut|miso|tempeh|natto|kefir|kombucha", "walnuts?|pecans?|cashews?|hazelnuts?|macadamias?|almonds?|pine nuts?|nuts", "ketchup|bbq sauce|barbecue sauce|relish|mustard|hot sauce|salad dressings?|dressings?|chutney|teriyaki|sweet chili sauce", "sour cream|buttermilk|cr[e\u00e8]me fra[i\u00ee]che"], "ok": ["plain yogh?urts?|yogh?urts?"]}, "gluten_free": {"name": "Gluten-free", "avoid": ["wheat|barley|rye|spelt|farro|semolina|couscous|bulgur|seitan|malt(?:ed)?|durum"], "ok": ["gluten[- ]free|buckwheat"]}, "low_arginine": {"name": "Low-arginine for cold sores / HSV", "avoid": ["nuts?|nut butters?|almonds?|walnuts?|cashews?|pecans?|hazelnuts?|filberts?|pistachios?|brazil nuts?|macadamias?|pine nuts?|peanuts?(?: butter)?|trail mix", "chia(?: seeds?)?|flax(?:seeds?)?|ground flax|linseeds?|sesame(?: seeds?| oil)?|tahini|pumpkin seeds?|pepitas?|sunflower seeds?|hemp(?: seeds?| hearts)?", "beans?|chickpeas?|garbanzos?|hummus|falafel|lentils?|dal|dhal|split peas?|edamame|soy(?:beans?| milk| protein)?|tofu|tempeh|mung(?: beans?| bean noodles?)?|bean noodles?|bean pasta|lentil pasta|chickpea pasta|edamame (?:noodles?|pasta)", "chocolate|cacao|cocoa"], "ok": ["green beans?|string beans?|wax beans?|coffee beans?|vanilla beans?|cocoa butter|nut[- ]free|peanut[- ]free"]}, "medicines": {"name": "Medicine and food warnings", "avoid": [], "ok": []}};
   // Quick picks for a person's rules: [id, name, pattern, sources]. Patterns are matched whole-word, any case.
   var PRESETS = [
     ["hot","Chili and hot spice","jalape(?:n|ñ)os?|serranos?|habaneros?|poblanos?|anaheims?|cayenne|chipotles?|chil(?:e|i|ies|is|es)(?: powder| flakes| oil| sauce| crisp)?|red pepper flakes|crushed red pepper|pepper flakes|hot sauces?|sriracha|harissa|gochujang|sambal|hot peppers?|hot curry|wasabi|horseradish",[]],
@@ -352,7 +382,7 @@ var HH = (function(){
     ["shellfish","Shellfish","shellfish|shrimps?|prawns?|crabs?|lobsters?|crawfish|crayfish|scallops?|clams?|mussels?|oysters?",["fda-allergens"]],
     ["sesame","Sesame","sesame|tahini|hummus|halva|za.?atar",["fda-allergens"]]
   ];
-  var LEVELS = {avoid:"Avoid", limit:"Limit", ask:"Ask first"};
+  var LEVELS = {avoid:"Avoid", limit:"Keep occasional", ask:"Ask first"};
 
   function ymd(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
@@ -564,10 +594,13 @@ var HH = (function(){
 })();
 
   const HHH = HH.fromStorage('dailyhelper.v1'); HH.style();
-  const LEVELS = { avoid: 'Avoid', ask: 'Check', limit: 'Limit', note: 'Note' };
+  const LEVELS = { avoid: 'Avoid', ask: 'Check', limit: 'Keep occasional', note: 'Note' };
   const ORDER = ['avoid', 'ask', 'limit', 'note'];
   function scan(text) {
     const taken = [], hits = [];
+    // "gluten free", "dairy-free", "free of soy", "no added sugar", "without eggs": the named food is what's left out, so it can't trigger a warning.
+    const NEG = /\b([a-z]+)[ -]free\b|\b(?:free (?:of|from)|no(?: added)?|without|zero)[ -]([a-z]+)\b/gi;
+    for (let n; (n = NEG.exec(text));) { const w = n[1] || n[2], s = n.index + n[0].toLowerCase().indexOf(w.toLowerCase(), n[1] ? 0 : n[0].length - w.length); taken.push([s, s + w.length]); }
     for (const r of RULES) {
       r.re.lastIndex = 0;
       let m;
@@ -675,6 +708,175 @@ var HH = (function(){
     ['agave', 'Agave syrup', '1 tsp', 5, 0, 15, { s: 'limit', w: 'Mostly fructose.' }],
     ['datesyrup', 'Date syrup', '1 tsp', 5.3, 0, 50, { s: 'limit', w: 'Keep rare.', est: 1 }],
     ['dandeliontea', 'Roasted dandelion root tea', '1 cup', 0, 0, null, {}],
+    // More store foods (11/28): common US grocery whole foods for "Fix with any food". x = store food, screened by your food rules by name (ns = skip, the name only looks like a rule word).
+    // Values are rounded USDA FoodData Central estimates per unit; GI from the Sydney tables where tested, else est.
+    ['turkey', 'Turkey, ground or breast', '4 oz', 0, 0, null, { P: 1, pg: 30, x: 1 }],
+    ['chickthigh', 'Chicken thighs, skinless', '4 oz', 0, 0, null, { P: 1, pg: 28, x: 1 }],
+    ['pork', 'Pork loin or chop', '4 oz', 0, 0, null, { P: 1, pg: 30, x: 1 }],
+    ['venison', 'Venison or elk', '4 oz', 0, 0, null, { P: 1, pg: 30, x: 1 }],
+    ['goat', 'Goat meat', '4 oz', 0, 0, null, { P: 1, pg: 30, x: 1 }],
+    ['duck', 'Duck breast, skinless', '4 oz', 0, 0, null, { P: 1, pg: 26, x: 1 }],
+    ['chickliver', 'Chicken liver', '3 oz', 1, 0, null, { P: 1, pg: 21, x: 1 }],
+    ['eggs', 'Eggs', '2 large', 1, 0, null, { P: 1, pg: 12, x: 1 }],
+    ['trout', 'Trout', '4 oz', 0, 0, null, { P: 1, pg: 26, x: 1 }],
+    ['halibut', 'Halibut', '4 oz', 0, 0, null, { P: 1, pg: 26, x: 1 }],
+    ['tilapia', 'Tilapia', '4 oz', 0, 0, null, { P: 1, pg: 26, x: 1 }],
+    ['mahi', 'Mahi-mahi', '4 oz', 0, 0, null, { P: 1, pg: 27, x: 1 }],
+    ['pollock', 'Pollock or haddock', '4 oz', 0, 0, null, { P: 1, pg: 25, x: 1 }],
+    ['mackerel', 'Mackerel', '3 oz', 0, 0, null, { P: 1, pg: 20, x: 1 }],
+    ['anchovies', 'Anchovies', '1 oz', 0, 0, null, { P: 1, pg: 8, x: 1 }],
+    ['shrimp', 'Shrimp', '4 oz', 0, 0, null, { P: 1, pg: 27, x: 1 }],
+    ['scallops', 'Scallops', '4 oz', 6, 0, null, { P: 1, pg: 23, x: 1 }],
+    ['crab', 'Crab', '4 oz', 0, 0, null, { P: 1, pg: 22, x: 1 }],
+    ['cottage', 'Cottage cheese', '1/2 cup', 4, 0, null, { P: 1, pg: 12, x: 1 }],
+    ['ricotta', 'Ricotta', '1/4 cup', 2, 0, null, { P: 1, pg: 7, x: 1 }],
+    ['goatcheese', 'Fresh goat cheese', '1 oz', 0, 0, null, { P: 1, pg: 5, x: 1 }],
+    ['tempeh', 'Tempeh', '1/2 cup', 8, 4, null, { B: 1, pg: 17, x: 1 }],
+    ['pinto', 'Pinto beans', '1/2 cup', 22, 7.5, 39, { B: 1, pg: 7.5, x: 1 }],
+    ['kidney', 'Kidney beans', '1/2 cup', 20, 6.5, 24, { B: 1, pg: 7.5, x: 1 }],
+    ['navy', 'Navy or great northern beans', '1/2 cup', 24, 9.5, 31, { B: 1, pg: 7.5, x: 1 }],
+    ['cannellini', 'Cannellini beans', '1/2 cup', 19, 5.5, 31, { B: 1, pg: 7, x: 1, est: 1 }],
+    ['lima', 'Lima beans', '1/2 cup', 20, 6.5, 32, { B: 1, pg: 7, x: 1 }],
+    ['adzuki', 'Adzuki beans', '1/2 cup', 28, 8, 35, { B: 1, pg: 8.5, x: 1, est: 1 }],
+    ['mung', 'Mung beans', '1/2 cup', 19, 7.5, 31, { B: 1, pg: 7, x: 1 }],
+    ['blackeyed', 'Black-eyed peas', '1/2 cup', 18, 5.5, 42, { B: 1, pg: 6.5, x: 1 }],
+    ['splitpeas', 'Split peas', '1/2 cup', 21, 8, 32, { B: 1, pg: 8, x: 1 }],
+    ['lentils', 'Lentils', '1/2 cup', 20, 8, 29, { B: 1, pg: 9, x: 1 }],
+    ['fava', 'Fava beans', '1/2 cup', 17, 5, 40, { B: 1, pg: 6.5, x: 1, est: 1 }],
+    ['whiterice', 'White rice, cooked', '1/2 cup', 22, 0.3, 73, { r: 'starch', pg: 2, x: 1 }],
+    ['blackrice', 'Black or red rice, cooked', '1/2 cup', 22, 1.8, 55, { r: 'starch', pg: 2.5, x: 1, est: 1 }],
+    ['sorghum', 'Sorghum, cooked', '1/2 cup', 23, 3, 62, { r: 'starch', pg: 3, x: 1, est: 1 }],
+    ['teff', 'Teff, cooked', '1/2 cup', 25, 3.5, 57, { r: 'starch', pg: 5, x: 1, est: 1 }],
+    ['steelcut', 'Steel-cut oats (dry)', '1/4 cup', 27, 4, 52, { r: 'starch', pg: 5, x: 1 }],
+    ['barley', 'Pearl barley, cooked', '1/2 cup', 22, 3, 28, { r: 'starch', pg: 2, x: 1 }],
+    ['farro', 'Farro, cooked', '1/2 cup', 26, 3.5, 45, { r: 'starch', pg: 4, x: 1, est: 1 }],
+    ['corn', 'Sweet corn', '1/2 cup', 15, 2, 52, { r: 'starch', pg: 2.5, x: 1 }],
+    ['potato', 'Potato, skin on', '1 small', 30, 3, 78, { r: 'starch', pg: 3.5, x: 1 }],
+    ['purplesp', 'Purple or Japanese sweet potato', '1 small', 25, 3.5, 55, { r: 'starch', pg: 2, x: 1, est: 1 }],
+    ['yam', 'True yam (ñame)', '1/2 cup', 19, 2.7, 54, { r: 'starch', pg: 1, x: 1 }],
+    ['taro', 'Taro', '1/2 cup', 23, 3.4, 53, { r: 'starch', pg: 0.4, x: 1 }],
+    ['cassava', 'Cassava (yuca), cooked', '1/2 cup', 27, 1.3, 46, { r: 'starch', pg: 1, x: 1 }],
+    ['plantain', 'Green plantain, cooked', '1/2 cup', 24, 1.8, 40, { r: 'starch', pg: 0.6, x: 1 }],
+    ['parsnip', 'Parsnip', '1/2 cup', 13, 2.8, 52, { r: 'starch', pg: 1, x: 1, est: 1 }],
+    ['kabocha', 'Winter squash (kabocha, delicata, hubbard and others), cooked', '1/2 cup', 10, 2, 51, { r: 'starch', pg: 1, x: 1, est: 1 }],
+    ['broccoli', 'Broccoli', '1/2 cup cooked', 5.6, 2.6, null, { pg: 1.9, x: 1 }],
+    ['cauliflower', 'Cauliflower', '1/2 cup cooked', 2.5, 1.4, null, { pg: 1.1, x: 1 }],
+    ['cabbage', 'Green or red cabbage', '1 cup raw', 5, 2.2, null, { pg: 1.1, x: 1 }],
+    ['napa', 'Napa cabbage or bok choy', '1 cup raw', 1.5, 0.7, null, { pg: 1, x: 1 }],
+    ['brussels', 'Brussels sprouts', '1/2 cup cooked', 5.5, 2, null, { pg: 2, x: 1 }],
+    ['kale', 'Kale', '1 cup raw', 1.4, 0.9, null, { pg: 0.7, x: 1 }],
+    ['collards', 'Collard, mustard or turnip greens', '1/2 cup cooked', 5, 3.8, null, { pg: 2, x: 1 }],
+    ['arugula', 'Arugula or watercress', '1 cup', 0.7, 0.3, null, { pg: 0.5, x: 1 }],
+    ['romaine', 'Romaine', '2 cups', 3, 2, null, { pg: 1.2, x: 1 }],
+    ['greenbeans', 'Green beans', '1/2 cup', 4, 2, null, { pg: 1, x: 1 }],
+    ['bellpepper', 'Bell pepper', '1/2 cup', 4.5, 1.5, null, { pg: 0.7, x: 1 }],
+    ['greenchile', 'Green chile (roasted)', '1/4 cup', 3, 1, null, { pg: 0.6, x: 1 }],
+    ['eggplant', 'Eggplant', '1/2 cup cooked', 4, 1.2, null, { pg: 0.4, x: 1 }],
+    ['radish', 'Radish or daikon', '1/2 cup', 2, 0.9, null, { pg: 0.4, x: 1 }],
+    ['kohlrabi', 'Kohlrabi', '1/2 cup', 4, 2.4, null, { pg: 1.2, x: 1 }],
+    ['turnip', 'Turnip or rutabaga', '1/2 cup', 5, 1.6, null, { pg: 0.6, x: 1 }],
+    ['fennel', 'Fennel bulb', '1/2 cup', 3, 1.4, null, { pg: 0.5, x: 1 }],
+    ['celery', 'Celery', '1 cup', 3, 1.6, null, { pg: 0.7, x: 1 }],
+    ['carrot', 'Carrot', '1/2 cup', 6, 1.8, null, { pg: 0.6, x: 1 }],
+    ['spaghettisq', 'Spaghetti squash', '1 cup cooked', 10, 2.2, null, { pg: 1, x: 1, ns: 1 }],
+    ['chayote', 'Chayote', '1/2 cup', 3, 1.8, null, { pg: 0.5, x: 1 }],
+    ['nopales', 'Nopales (cactus pads)', '1/2 cup cooked', 2.5, 1.5, null, { pg: 1, x: 1 }],
+    ['tomatillo', 'Tomatillo', '1/2 cup', 3.9, 1.3, null, { pg: 0.6, x: 1 }],
+    ['heartspalm', 'Hearts of palm', '1/2 cup', 3.4, 1.8, null, { pg: 1.8, x: 1 }],
+    ['sprouts', 'Bean or broccoli sprouts', '1/2 cup', 3, 1, null, { pg: 1.5, x: 1 }],
+    ['radicchio', 'Radicchio or escarole', '1 cup', 1.8, 0.4, null, { pg: 0.6, x: 1 }],
+    ['purslane', 'Purslane', '1 cup', 1.5, 0.5, null, { pg: 0.6, x: 1 }],
+    ['seaweed', 'Seaweed (nori, wakame)', '2 sheets or 2 tbsp', 1, 0.5, null, { pg: 1, x: 1 }],
+    ['avocado', 'Avocado', '1/3 fruit', 4, 3.3, null, { pg: 1, x: 1 }],
+    ['scallions', 'Scallions or chives', '2 tbsp', 1, 0.4, null, { pg: 0.2, x: 1 }],
+    ['apple', 'Apple', '1 small', 21, 3.6, 36, { r: 'fruit', sw: 1, pg: 0.4, x: 1 }],
+    ['pear', 'Pear or Asian pear', '1 small', 23, 5, 38, { r: 'fruit', sw: 1, pg: 0.6, x: 1 }],
+    ['orange', 'Orange or clementine', '1 small', 12, 2.4, 43, { r: 'fruit', sw: 1, pg: 0.9, x: 1 }],
+    ['lemon', 'Lemon juice', '1 tbsp', 1, 0, null, { x: 1 }],
+    ['cherries', 'Cherries, sweet', '1/2 cup', 12, 1.6, 22, { r: 'fruit', sw: 1, pg: 0.8, x: 1 }],
+    ['peach', 'Peach or nectarine', '1 medium', 14, 2.3, 42, { r: 'fruit', sw: 1, pg: 1.3, x: 1 }],
+    ['plum', 'Plum', '2 small', 15, 1.8, 39, { r: 'fruit', sw: 1, pg: 0.9, x: 1 }],
+    ['apricot', 'Apricots, fresh', '3 fruits', 12, 2, 34, { r: 'fruit', sw: 1, pg: 1.5, x: 1 }],
+    ['mango', 'Mango', '1/2 cup', 12.5, 1.3, 51, { r: 'fruit', sw: 1, pg: 0.7, x: 1 }],
+    ['pineapple', 'Pineapple', '1/2 cup', 11, 1.2, 59, { r: 'fruit', sw: 1, pg: 0.4, x: 1 }],
+    ['papaya', 'Papaya', '1 cup', 15.7, 2.5, 60, { r: 'fruit', sw: 1, pg: 0.7, x: 1 }],
+    ['grapes', 'Grapes', '1/2 cup', 14, 0.7, 46, { r: 'fruit', sw: 1, pg: 0.6, x: 1 }],
+    ['melon', 'Cantaloupe or honeydew', '1 cup', 14, 1.4, 65, { r: 'fruit', sw: 1, pg: 1.3, x: 1 }],
+    ['watermelon', 'Watermelon', '1 cup', 11.5, 0.6, 72, { r: 'fruit', sw: 1, pg: 0.9, x: 1 }],
+    ['pomegranate', 'Pomegranate seeds', '1/2 cup', 16, 3.5, 35, { r: 'fruit', sw: 1, pg: 1.5, x: 1, est: 1 }],
+    ['figs', 'Figs, fresh', '2 medium', 19, 2.9, 50, { r: 'fruit', sw: 1, pg: 0.8, x: 1, est: 1 }],
+    ['guava', 'Guava', '1 fruit', 8, 3, 30, { r: 'fruit', sw: 1, pg: 1.4, x: 1, est: 1 }],
+    ['dragonfruit', 'Dragon fruit', '1/2 cup', 9, 2, 48, { r: 'fruit', sw: 1, pg: 1, x: 1, est: 1 }],
+    ['pricklypear', 'Prickly pear (tuna)', '1 fruit', 10, 3.7, 35, { r: 'fruit', sw: 1, pg: 0.7, x: 1, est: 1, ns: 1 }],
+    ['mulberries', 'Mulberries, fresh', '1/2 cup', 7, 1.2, 25, { r: 'fruit', sw: 1, pg: 1, x: 1, est: 1 }],
+    ['passionfruit', 'Passion fruit', '2 fruits', 8, 3.5, 30, { r: 'fruit', sw: 1, pg: 0.8, x: 1, est: 1 }],
+    ['almonds', 'Almonds', '1 tbsp', 2, 1.1, null, { N: 1, sw: 1, pg: 2, x: 1 }],
+    ['cashews', 'Cashews', '1 tbsp', 3, 0.3, null, { N: 1, pg: 1.5, x: 1 }],
+    ['pistachios', 'Pistachios', '1 tbsp', 2.5, 1, null, { N: 1, pg: 1.8, x: 1 }],
+    ['macadamia', 'Macadamia nuts', '1 tbsp', 1.2, 0.7, null, { N: 1, sw: 1, pg: 0.7, x: 1 }],
+    ['brazilnuts', 'Brazil nuts', '1 tbsp', 1, 0.6, null, { N: 1, pg: 1.2, x: 1 }],
+    ['pinenuts', 'Pine nuts', '1 tbsp', 1.2, 0.3, null, { N: 1, pg: 1.2, x: 1 }],
+    ['peanuts', 'Peanuts or peanut butter', '1 tbsp', 1.5, 0.8, null, { N: 1, pg: 2.4, x: 1 }],
+    ['coconut', 'Unsweetened coconut flakes', '1 tbsp', 1.2, 0.8, null, { N: 1, sw: 1, pg: 0.3, x: 1 }],
+    ['avocadooil', 'Avocado oil', '1 tsp', 0, 0, null, { F: 1, x: 1 }],
+    ['coconutoil', 'Coconut oil', '1 tsp', 0, 0, null, { F: 1, x: 1 }],
+    ['ghee', 'Ghee or butter', '1 tsp', 0, 0, null, { F: 1, x: 1 }],
+    ['basil', 'Fresh basil or mint', '2 tbsp', 0.2, 0.1, null, { x: 1, r: 'staple' }],
+    ['rosemary', 'Rosemary, thyme or sage', 'pinch', 0, 0, null, { x: 1, r: 'staple' }],
+    ['cinnamon', 'Cinnamon', '1/2 tsp', 1, 0.7, null, { x: 1, r: 'staple' }],
+    ['rabbit', 'Rabbit', '4 oz', 0, 0, null, { P: 1, pg: 33, x: 1 }],
+    ['catfish', 'Catfish', '4 oz', 0, 0, null, { P: 1, pg: 21, x: 1 }],
+    ['snapper', 'Snapper, sea bass or rockfish', '4 oz', 0, 0, null, { P: 1, pg: 27, x: 1 }],
+    ['swordfish', 'Swordfish', '4 oz', 0, 0, null, { P: 1, pg: 27, x: 1 }],
+    ['clams', 'Clams or mussels', '3 oz', 4, 0, null, { P: 1, pg: 20, x: 1 }],
+    ['oysters', 'Oysters', '3 oz', 4, 0, null, { P: 1, pg: 8, x: 1 }],
+    ['lobster', 'Lobster', '4 oz', 0, 0, null, { P: 1, pg: 22, x: 1 }],
+    ['squid', 'Squid', '4 oz', 3.5, 0, null, { P: 1, pg: 20, x: 1 }],
+    ['greekyogurt', 'Plain Greek yogurt', '1/2 cup', 4.5, 0, 11, { P: 1, sw: 1, pg: 11, x: 1 }],
+    ['kefir', 'Plain kefir', '1 cup', 12, 0, 36, { P: 1, sw: 1, pg: 9, x: 1, est: 1 }],
+    ['milk', 'Milk', '1 cup', 12, 0, 37, { pg: 8, x: 1 }],
+    ['cheddar', 'Aged cheese (cheddar, Parmesan, Swiss)', '1 oz', 0.5, 0, null, { P: 1, pg: 7, x: 1 }],
+    ['wheatberries', 'Wheat, spelt or rye berries, cooked', '1/2 cup', 30, 5, 41, { r: 'starch', pg: 6, x: 1 }],
+    ['bulgur', 'Bulgur, cooked', '1/2 cup', 17, 4, 48, { r: 'starch', pg: 3, x: 1 }],
+    ['popcorn', 'Popcorn, air-popped', '2 cups', 12, 2.3, 65, { r: 'starch', pg: 2, x: 1 }],
+    ['sunchoke', 'Sunchoke (Jerusalem artichoke)', '1/2 cup', 13, 1.2, null, { pg: 1.5, x: 1 }],
+    ['lotus', 'Lotus root', '1/2 cup', 10, 2, 35, { r: 'starch', pg: 1, x: 1, est: 1 }],
+    ['waterchestnut', 'Water chestnuts', '1/2 cup', 9, 2, null, { pg: 0.6, x: 1 }],
+    ['celeriac', 'Celery root (celeriac)', '1/2 cup', 7, 1.4, null, { pg: 1.2, x: 1 }],
+    ['mushrooms', 'Mushrooms', '1 cup', 2.3, 0.7, null, { pg: 2.2, x: 1 }],
+    ['beetgreens', 'Beet greens or Swiss chard, raw', '1 cup', 1.5, 1.2, null, { pg: 0.8, x: 1 }],
+    ['microgreens', 'Microgreens', '1 cup', 1, 0.5, null, { pg: 0.6, x: 1 }],
+    ['artichokewhole', 'Artichoke, whole', '1 medium', 13, 7, null, { pg: 3.5, x: 1 }],
+    ['jalapeno', 'Jalapeño or serrano', '1 pepper', 1, 0.4, null, { pg: 0.1, x: 1 }],
+    ['poblano', 'Poblano or Anaheim pepper', '1/2 cup', 3, 1, null, { pg: 0.6, x: 1 }],
+    ['ginger', 'Fresh ginger root', '1 tsp', 0.4, 0, null, { x: 1, r: 'staple' }],
+    ['lime2', 'Limes, whole', '1 fruit', 7, 1.9, null, { x: 1, r: 'staple' }],
+    ['tangerine', 'Tangerine or mandarin', '1 fruit', 12, 1.6, 47, { r: 'fruit', sw: 1, pg: 0.7, x: 1, est: 1 }],
+    ['kumquat', 'Kumquats', '5 fruits', 15, 6, 40, { r: 'fruit', sw: 1, pg: 1.8, x: 1, est: 1 }],
+    ['gooseberries', 'Gooseberries or currants', '1/2 cup', 8, 3, 25, { r: 'fruit', sw: 1, pg: 0.7, x: 1, est: 1 }],
+    ['lychee', 'Lychee', '1/2 cup', 16, 1.2, 50, { r: 'fruit', sw: 1, pg: 0.8, x: 1, est: 1 }],
+    ['starfruit', 'Star fruit', '1 fruit', 6, 2.5, 30, { r: 'fruit', sw: 1, pg: 0.9, x: 1, est: 1 }],
+    ['jackfruit', 'Jackfruit, fresh', '1/2 cup', 19, 1.2, 50, { r: 'fruit', sw: 1, pg: 1.4, x: 1, est: 1 }],
+    ['hachiya', 'Persimmon (Hachiya), ripe', '1/2 fruit', 21, 3, 50, { r: 'fruit', sw: 1, pg: 0.5, x: 1, est: 1 }],
+    ['elderberries', 'Elderberries, cooked', '1/2 cup', 13, 5, 30, { r: 'fruit', sw: 1, pg: 0.5, x: 1, est: 1 }],
+    ['dates', 'Dates (Medjool)', '1 date', 18, 1.6, 42, { r: 'fruit', sw: 1, pg: 0.4, x: 1 }],
+    ['raisins', 'Raisins', '2 tbsp', 14.5, 0.7, 64, { r: 'fruit', sw: 1, pg: 0.6, x: 1 }],
+    ['driedapricot', 'Dried apricots', '4 halves', 11, 1.1, 32, { r: 'fruit', sw: 1, pg: 0.5, x: 1 }],
+    ['prunes', 'Prunes', '3 prunes', 18, 2, 29, { r: 'fruit', sw: 1, pg: 0.6, x: 1 }],
+    ['chestnuts', 'Chestnuts, roasted', '5 nuts', 22, 2, 54, { r: 'starch', pg: 1.3, x: 1, est: 1 }],
+    ['almondbutter', 'Almond butter', '1 tbsp', 3, 1.6, null, { N: 1, sw: 1, pg: 3.4, x: 1 }],
+    ['sunbutter', 'Sunflower seed butter', '1 tbsp', 3.5, 1, null, { N: 1, pg: 3, x: 1 }],
+    ['poppy', 'Poppy seeds', '1 tbsp', 2.5, 1.7, null, { N: 1, pg: 1.6, x: 1 }],
+    ['tallow', 'Lard or tallow', '1 tsp', 0, 0, null, { F: 1, x: 1 }],
+    ['walnutoil', 'Walnut or flaxseed oil', '1 tsp', 0, 0, null, { F: 1, x: 1 }],
+    ['honey', 'Honey', '1 tsp', 6, 0, 58, { x: 1, r: 'staple' }],
+    ['maple', 'Maple syrup', '1 tsp', 4.5, 0, 54, { x: 1, r: 'staple' }],
+    ['molasses', 'Blackstrap molasses', '1 tsp', 4, 0, 55, { x: 1, r: 'staple', est: 1 }],
+    ['monkfruit', 'Monk fruit sweetener', '1/2 tsp', 0, 0, null, { x: 1, r: 'staple' }],
+    ['cacao', 'Cocoa or cacao powder', '1 tbsp', 3, 1.8, null, { x: 1, r: 'staple' }],
+    ['bonebroth', 'Bone broth', '1 cup', 0, 0, null, { pg: 9, x: 1, r: 'staple' }],
+    ['blackpepper', 'Black pepper, chili flakes, other ground spices', 'pinch', 0, 0, null, { x: 1, r: 'staple' }],
+    ['herbs2', 'Fresh parsley, dill or tarragon', '2 tbsp', 0.4, 0.2, null, { x: 1, r: 'staple' }],
   ].map(([id, name, unit, c, f, gi, o]) => { const { s: _s, w: _w, ...rest } = o; return { id, name, unit, c, f, gi, ...rest }; });
   const FOOD = Object.fromEntries(FOODS.map(x => [x.id, x]));
 
@@ -746,7 +948,7 @@ var HH = (function(){
     onion: ['onion|shallot|leek|scallion'], garlic: ['garlic', 'powder|salt'], carrots: ['carrot'], celery: ['celery', 'salt|seed'],
     zucchini: ['zucchini|courgette|yellow squash|summer squash'], spinach: ['spinach'], greens: ['kale|chard|collards?|bok choy|mustard greens|cooking greens'],
     tomato: ['tomato', 'canned|can|sauce|paste|crushed|diced|sun.?dried'], cucumber: ['cucumber'], sweetpotato: ['sweet potato|yam'],
-    butternut: ['butternut|acorn squash|winter squash|pumpkin|delicata|kabocha|spaghetti squash', 'seed|pie|spice|canned'], lemon: ['lemon|lime', 'grass'],
+    butternut: ['butternut|acorn squash|winter squash|squash winter|pumpkin|delicata|kabocha|hubbard', 'seed|pie|spice|canned'], lemon: ['lemon|lime', 'grass'],
     herbs: ['cilantro|parsley|basil|mint|dill|fresh herbs', 'tea|dried'], apple: ['apple', 'sauce|juice|cider|vinegar'],
     berries: ['berry|berries|strawberr(?:y|ies)|blueberr(?:y|ies)|raspberr(?:y|ies)|blackberr(?:y|ies)', 'jam|jelly|juice'],
     broccoli: ['broccoli|broccolini'], cauliflower: ['cauliflower'], cabbage: ['cabbage|coleslaw|slaw'], bellpepper: ['bell pepper|sweet pepper|red pepper|green pepper|yellow pepper', 'flake'],
@@ -999,7 +1201,9 @@ var HH = (function(){
     }
   } catch (e) {}
   let memo = null;   // what you have and how items sit with your rules, worked out again after each change
-  const save = () => { memo = null; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  const save = () => { memo = null; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} queueReady(); };
+  let readyT = null;
+  function queueReady() { clearTimeout(readyT); readyT = setTimeout(() => { try { writeReady(); } catch (e) {} }, 50); }
 
   let ITEM = {}, RECIPE = {};
   function rebuild() {
@@ -1093,6 +1297,21 @@ var HH = (function(){
     return { buy, cook, others };
   }
 
+  // What each meal still needs, for the app's Today and Tomorrow (pantry-first plan). Same origin, so it reads this.
+  const sigOf = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h); };
+  function writeReady() {
+    const saved = cooking; cooking = new Set();
+    const out = {};
+    for (const r of Object.values(RECIPE)) {
+      if (r.t === 'batch') continue;
+      const nd = needs(r), hard = hardBuy(nd);
+      out[r.id] = { n: r.n, t: r.t, buy: hard.map(id => ITEM[id]?.n || id), cook: [...nd.cook].map(b => RECIPE[b]?.n || b), off: recipeHits(r).lvl === 'avoid' ? 1 : 0, mine: r.mine ? 1 : 0 };
+    }
+    cooking = saved;
+    let raw = ''; try { raw = localStorage.getItem(KEY) || ''; } catch (e) {}
+    localStorage.setItem('pantryplanner.ready', JSON.stringify({ at: Date.now(), sig: sigOf(raw + '|' + JSON.stringify(USER_RULES)), r: out }));
+  }
+
   // ---------- Tabs ----------
   const tabs = document.querySelectorAll('.tab');
   function showTab(t) {
@@ -1116,6 +1335,8 @@ var HH = (function(){
   }
 
   // ---------- 1. Pantry ----------
+  // Items you added show just the name and a warning dot; "edit" opens section, label details and remove.
+  const PANTRY_OPEN = new Set(), WARN_OPEN = new Set();
   function renderPantry() {
     const q = document.getElementById('pantry-search').value.trim().toLowerCase();
     const out = [];
@@ -1127,12 +1348,15 @@ var HH = (function(){
         ${cid === 'cooked' ? '<p class="small muted">Tick what\'s in your freezer or fridge after a cook day. Untick it when the last bag is gone.</p>' : ''}
         ${cid === 'others' ? '<p class="small muted">Only for other people\'s plates, not yours.</p>' : ''}
         <div class="checks">${items.map(i => {
-          const w = i.custom ? warnFor(i.n + ' ' + (i.label?.ingredients || '')) : null;
+          const w = i.custom ? warnFor(i.n + ' ' + (i.label?.ingredients || '')) : null, wOff = w && (state.warnOff || {})[i.id] === w.text;
           const cov = coveredBy(i.id), as = i.custom ? matchIds(i.n).map(id => ITEM[id] && ITEM[id].n).filter(Boolean) : [];
           return `<label><input type="checkbox" data-item="${i.id}" ${state.pantry[i.id] ? 'checked' : ''}><span>${esc(i.n)}${localNow(i) ? ' <span class="loc">local now</span>' : ''}
-            ${cov ? `<br><span class="small muted">Covered by ${esc(cov.join(', '))}</span>` : ''}${as.length ? `<br><span class="small muted">Counts as ${esc(as.join(', '))}</span>` : ''}
-            ${labelLine(i.label)}${w ? `<br><span class="warn-line ${w.lvl}">${esc(w.text)}</span>` : ''}
-            ${i.custom ? `<select class="sm" data-move-custom="${i.id}" aria-label="Move ${esc(i.n)} to another section">${CATS.filter(([id]) => id !== 'cooked').map(([id, n]) => `<option value="${id}" ${id === i.c ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select> <button class="btn ghost sm" data-edit-custom="${i.id}" aria-label="Edit ${esc(i.n)}">edit</button> ` : ''}<button class="btn ghost sm" data-del-custom="${i.id}" aria-label="Remove ${esc(i.n)} from my list">remove</button></span></label>`;
+            ${cov ? `<br><span class="small muted">Covered by ${esc(cov.join(', '))}</span>` : ''}${!i.custom ? labelLine(i.label) : ''}
+            ${w && !wOff ? ` <button class="wdot ${w.lvl}" data-wdot="${i.id}" aria-expanded="${WARN_OPEN.has(i.id)}" aria-label="Food warning for ${esc(i.n)}"></button>` : ''}${w && !wOff && WARN_OPEN.has(i.id) ? `<span class="wbox"><span class="warn-line ${w.lvl}">${esc(w.text)}</span><button class="btn ghost sm" data-woff="${i.id}">Not a problem, hide it</button></span>` : ''}
+            ${i.custom ? ` <button class="btn ghost sm" data-open-custom="${i.id}" aria-expanded="${PANTRY_OPEN.has(i.id)}" aria-label="Edit ${esc(i.n)}">${PANTRY_OPEN.has(i.id) ? 'done' : 'edit'}</button>` : ` <button class="btn ghost sm" data-del-custom="${i.id}" aria-label="Remove ${esc(i.n)} from my list">remove</button>`}
+            ${i.custom && PANTRY_OPEN.has(i.id) ? `<span class="pedit">${wOff ? `<span class="prow"><span class="small muted">Warning hidden: ${esc(w.text)}</span> <button class="btn ghost sm" data-won="${i.id}">show it again</button></span>` : ''}${as.length ? `<span class="small muted">Counts as ${esc(as.join(', '))}</span><br>` : ''}${labelLine(i.label).replace(/^<br>/, '')}
+              <span class="prow">Section <select class="sm" data-move-custom="${i.id}" aria-label="Move ${esc(i.n)} to another section">${CATS.filter(([id]) => id !== 'cooked').map(([id, n]) => `<option value="${id}" ${id === i.c ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></span>
+              <span class="prow"><button class="btn ghost sm" data-edit-custom="${i.id}">label details</button> <button class="btn ghost sm" data-del-custom="${i.id}" aria-label="Remove ${esc(i.n)}">remove</button></span></span>` : ''}</span></label>`;
         }).join('')}</div></div>`);
     }
     const nh = Object.keys(state.hidden || {}).length;
@@ -1150,6 +1374,18 @@ var HH = (function(){
   });
   document.getElementById('pantry-groups').addEventListener('click', e => {
     if (e.target.id === 'btn-unhide') { state.hidden = {}; save(); render(); return; }
+    const wd = e.target.dataset.wdot, wo = e.target.dataset.woff, wn = e.target.dataset.won;
+    if (wd) { e.preventDefault(); if (WARN_OPEN.has(wd)) WARN_OPEN.delete(wd); else WARN_OPEN.add(wd); renderPantry(); return; }
+    if (wo || wn) { e.preventDefault(); const c = state.custom.find(x => x.id === (wo || wn)); if (!c) return;
+      state.warnOff = state.warnOff || {};
+      // Hidden for this item and this exact warning; a different warning (say, after editing its ingredients) shows again.
+      if (wo) { const w = warnFor(c.n + ' ' + (c.label?.ingredients || '')); if (w) state.warnOff[c.id] = w.text; WARN_OPEN.delete(c.id); toast(`Warning hidden for ${c.n}. Undo under edit.`); }
+      else delete state.warnOff[c.id];
+      save(); renderPantry(); return; }
+    if (e.target.closest('.wbox')) { e.preventDefault(); return; }
+    const op = e.target.dataset.openCustom;
+    if (op) { e.preventDefault(); if (PANTRY_OPEN.has(op)) PANTRY_OPEN.delete(op); else PANTRY_OPEN.add(op); renderPantry(); return; }
+    if (e.target.closest('.pedit') && !/^(BUTTON|SELECT|OPTION)$/.test(e.target.tagName)) { e.preventDefault(); }
     const ed = e.target.dataset.editCustom;
     if (ed) {
       // Open an item you added in the label form, to fix its name or fill in what a photo missed. Checks run again as you type.
@@ -1259,7 +1495,71 @@ var HH = (function(){
     save(); rebuild(); render(); toast(`Added ${n} to ${(CATS.find(c => c[0] === (known ? known.c : cat)) || [, 'your pantry'])[1]}`);
   }
   document.getElementById('btn-add-custom').addEventListener('click', addCustom);
+  // ---------- Add from a receipt: paste the text (Live Text or Google Lens), tick what it recognizes ----------
+  const RC_SKIP = /\b(sub ?total|total|tax|change|cash|visa|mastercard|amex|debit|credit|card|balance|savings?|you saved|coupon|discount|thank|member|points?|receipt|store|cashier|register|approved|auth|bag fee|bottle dep|crv|items? sold|item count|tender|shopping with|customer|cashier|account|loyalty|phone|www|\.com)\b/i;
+  const RC_ABBR = { org: '', orgnc: '', organic: '', og: '', chkn: 'chicken', chk: 'chicken', chick: 'chicken', brst: 'breast', bnls: 'boneless', bls: 'boneless', sknls: 'skinless', skls: 'skinless',
+    grnd: 'ground', grd: 'ground', gr: 'ground', bf: 'beef', swt: 'sweet', sw: 'sweet', pot: 'potato', pots: 'potatoes', pto: 'potato', cuc: 'cucumber', cucumb: 'cucumber', cuke: 'cucumber', cukes: 'cucumbers',
+    blk: 'black', bn: 'beans', bns: 'beans', grbnzo: 'garbanzo', garb: 'garbanzo', chkpea: 'chickpeas', chkpeas: 'chickpeas', zuc: 'zucchini', zucc: 'zucchini', spin: 'spinach', spnch: 'spinach',
+    lett: 'lettuce', rom: 'romaine', bluebr: 'blueberries', blubry: 'blueberries', blubr: 'blueberries', rasp: 'raspberries', rspbry: 'raspberries', strwb: 'strawberries', strw: 'strawberries', strwbry: 'strawberries',
+    blkbry: 'blackberries', sqsh: 'squash', sq: 'squash', btrnut: 'butternut', bnut: 'butternut', btrnt: 'butternut', sard: 'sardines', sardn: 'sardines', slmn: 'salmon', salm: 'salmon', tky: 'turkey',
+    lmb: 'lamb', frz: 'frozen', frzn: 'frozen', cnd: 'canned', evoo: 'olive oil', pmpkn: 'pumpkin', pmpk: 'pumpkin', onn: 'onion', onio: 'onion', yel: 'yellow', grlc: 'garlic', garl: 'garlic', cil: 'cilantro',
+    cilan: 'cilantro', aspar: 'asparagus', asprgs: 'asparagus', artich: 'artichoke', quin: 'quinoa', bkwht: 'buckwheat', psyl: 'psyllium', wlnt: 'walnuts', wlnts: 'walnuts', pcn: 'pecans', pcns: 'pecans',
+    sunfl: 'sunflower', moz: 'mozzarella', mozz: 'mozzarella', chs: 'cheese', crm: 'cream', yog: 'yogurt', ygrt: 'yogurt', brth: 'broth', bnlss: 'boneless', grn: 'green', grns: 'greens', prsmn: 'persimmon',
+    pers: 'persimmon', kiw: 'kiwi', lmn: 'lemon', avo: 'avocado', avoc: 'avocado', tom: 'tomato', toms: 'tomatoes', beet: 'beets', jalap: 'jalapeno', jlpno: 'jalapeno', lks: 'leeks', chrd: 'chard', kl: 'kale' };
+  function receiptClean(line) {
+    let t = line.toLowerCase().replace(/\$?\d+\.\d{2}\s*[a-z]{0,2}\b/g, ' ').replace(/\d+(\.\d+)?\s*(lb|lbs|oz|kg|g|ea|ct|pk)\b\s*(@|x)?/g, ' ')
+      .replace(/@\s*\S+/g, ' ').replace(/\b\d{3,}\b/g, ' ').replace(/^\s*\d+\s*(x|@)?\s+/, ' ').replace(/[^a-z\s'-]/g, ' ');
+    t = t.split(/\s+/).map(w => (w in RC_ABBR ? RC_ABBR[w] : w)).filter(w => w.length > 1).join(' ').trim();
+    return t;
+  }
+  function receiptMatch(t) {
+    const ids = new Set(matchIds(t).filter(id => ITEM[id]));
+    for (const i of ITEMS) { if (/^m_/.test(i.id) || MATCH_RE[i.id]) continue;
+      for (const part of i.n.toLowerCase().replace(/\(.*?\)/g, '').split(/\s+or\s+|,|\//)) { const ph = part.trim(); if (ph.length < 3) continue;
+        if (new RegExp('(?<![a-z])' + ph.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:e?s)?(?![a-z])').test(t)) { ids.add(i.id); break; } } }
+    for (const c of state.custom) if (c.n.toLowerCase() === t) ids.add(c.id);
+    return [...ids];
+  }
+  let RECEIPT = [], RC_UNDO = null;
+  function renderReceipt() {
+    const out = document.getElementById('receipt-out');
+    if (!RECEIPT.length) { out.innerHTML = RC_UNDO ? `<div class="row"><button class="btn ghost" id="btn-receipt-undo">Undo that receipt</button></div>` : ''; return; }
+    const found = RECEIPT.filter(r => r.ids.length).length;
+    out.innerHTML = `<p class="small">Found ${found} of ${RECEIPT.length} lines. Untick anything that's wrong, then add.</p>` + RECEIPT.map((r, ri) => `<div class="small" style="margin:4px 0"><span class="muted">${esc(r.line.trim())}</span><br>`
+      + (r.ids.length ? r.ids.map(id => `<label style="margin-right:10px"><input type="checkbox" data-rc="${ri}" data-rcid="${id}" ${r.off[id] ? '' : 'checked'}> ${esc((ITEM[id] && ITEM[id].n) || id)}${state.pantry[id] ? ' <span class="muted">(already ticked)</span>' : ''}</label>`).join('')
+        : `<label><input type="checkbox" data-rc="${ri}" data-rcnew="1" ${r.add ? 'checked' : ''}> Add as my own item: </label><input type="text" data-rcname="${ri}" value="${esc(r.name)}" style="width:auto">`) + '</div>').join('')
+      + `<div class="row"><button class="btn primary" id="btn-receipt-add">Add ticked items to my pantry</button></div>`;
+  }
+  document.getElementById('btn-receipt').addEventListener('click', () => {
+    const lines = document.getElementById('receipt-text').value.split(/\n+/).filter(l => /[a-z]{3}/i.test(l) && !RC_SKIP.test(l));
+    RC_UNDO = null;
+    RECEIPT = lines.map(line => { const t = receiptClean(line); return { line, t, ids: t ? receiptMatch(t) : [], off: {}, add: false, name: t.replace(/\b\w/g, ch => ch.toUpperCase()) }; }).filter(r => r.t);
+    renderReceipt();
+    if (!RECEIPT.length) toast('No food lines found. Paste the receipt text, one item per line.');
+  });
+  document.getElementById('receipt-out').addEventListener('change', e => {
+    const ri = e.target.dataset.rc, nm = e.target.dataset.rcname;
+    if (nm !== undefined) { RECEIPT[+nm].name = e.target.value; return; }
+    if (ri === undefined) return;
+    const r = RECEIPT[+ri];
+    if (e.target.dataset.rcnew) r.add = e.target.checked; else r.off[e.target.dataset.rcid] = !e.target.checked;
+  });
+  document.getElementById('receipt-out').addEventListener('click', e => {
+    if (e.target.id === 'btn-receipt-undo' && RC_UNDO) { for (const id of RC_UNDO.ticked) delete state.pantry[id]; state.custom = state.custom.filter(c => !RC_UNDO.custom.includes(c.id));
+      RC_UNDO = null; renderReceipt(); save(); rebuild(); render(); toast('Took those items back off your pantry'); return; }
+    if (e.target.id !== 'btn-receipt-add') return;
+    let n = 0; const undo = { ticked: [], custom: [] };
+    for (const r of RECEIPT) {
+      for (const id of r.ids) if (!r.off[id]) { if (!state.pantry[id]) { n++; undo.ticked.push(id); } state.pantry[id] = 1; }
+      if (!r.ids.length && r.add && r.name.trim()) { const nm = r.name.trim(), known = Object.values(ITEM).find(i => i.n.toLowerCase() === nm.toLowerCase());
+        const id = known ? known.id : 'x_' + nm.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now().toString(36) + n;
+        if (!known) { state.custom.push({ id, n: nm, c: 'other' }); undo.custom.push(id); } if (!state.pantry[id]) { n++; undo.ticked.push(id); } state.pantry[id] = 1; }
+    }
+    RECEIPT = []; document.getElementById('receipt-text').value = ''; RC_UNDO = n ? undo : null; renderReceipt();
+    save(); rebuild(); render(); toast(n ? `Added ${n} item${n > 1 ? 's' : ''} to your pantry` : 'Those were already in your pantry');
+  });
   customName.addEventListener('keydown', e => { if (e.key === 'Enter') addCustom(); });
+
 
   // ---------- Nutrition label photo (only when served by the app, which reads the photo offline) ----------
   const LABEL_FIELDS = [['serving', 'Serving size', 'text'], ['servings', 'Servings per container', 'text'], ['calories', 'Calories', 'num'],
@@ -1367,6 +1667,15 @@ var HH = (function(){
     seen = seen || new Set(); if (seen.has(r.id)) return ''; seen.add(r.id);
     return r.n + ' ' + r.ings.filter(e => e[2] !== 'others').map(e => idsOf(e).map(id => { const it = ITEM[id], b = RECIPE[id] || (it && it.make && RECIPE[it.make]); return (it ? it.n : '') + ' ' + (b ? hhText(b, seen) : ''); }).join(' ')).join(' ');
   }
+  // Which of your food rules a meal trips, and why, so "Doesn't fit" isn't a mystery.
+  function ruleLines(r) {
+    const { hits } = recipeHits(r), by = new Map();
+    for (const h of hits) { if (h.rule.level === 'note') continue; const k = h.rule.label; if (!by.has(k)) by.set(k, { lvl: h.rule.level, why: h.rule.why, words: new Set() }); by.get(k).words.add(h.word.toLowerCase()); }
+    if (!by.size) return '';
+    const name = { avoid: "Doesn't fit", ask: 'Check', limit: 'Keep occasional' };
+    return [...by].sort((a, b) => ORDER.indexOf(a[1].lvl) - ORDER.indexOf(b[1].lvl)).map(([label, x]) =>
+      `<p class="need small"><span class="pill ${x.lvl === 'avoid' ? 'avoid' : 'limit'}">${name[x.lvl] || x.lvl}</span> <b>${esc(label)}</b> (${esc([...x.words].join(', '))})${x.why ? `. <span class="muted">${esc(x.why)}</span>` : ''}</p>`).join('');
+  }
   function mealCard(r) {
     const nd = needs(r), fit = recipeHits(r);
     const hard = hardBuy(nd), nBuy = hard.length;
@@ -1405,19 +1714,76 @@ var HH = (function(){
       <div class="bar" aria-label="${haveN} of ${counts.length} ingredients in stock"><i style="width:${pct}%"></i></div>
       ${flagLines}
       ${!nBuy && !nd.cook.size ? '<p class="need"><b>You have everything.</b></p>' : ''}
+      ${ruleLines(r)}
       ${cookList.length ? `<p class="need">Cook first: ${cookList.join(', ')}</p>` : ''}
       ${buyList.length ? `<p class="need">Buy: ${buyList.join(', ')}</p>` : ''}
       ${soft.length ? `<p class="small muted">Check you have: ${soft.map(id => esc(ITEM[id].n)).join(', ')}</p>` : ''}
       ${r.others ? `<p class="small muted">Others add ${esc(r.others)}.</p>` : ''}
       ${r.shared || r.t === 'batch' ? HH.tableHtml(hhText(r), HHH, { title: 'At the table' }) : ''}
-      <details><summary>Ingredients and steps</summary><ul>${ingList}</ul>${r.steps ? `<p class="small" style="margin-top:6px">${esc(r.steps)}</p>` : ''}</details>
+      <details><summary>Ingredients and steps</summary><ul>${ingList}</ul>${r.steps ? `<p class="small" style="margin-top:6px;white-space:pre-line">${esc(r.steps)}</p>` : ''}</details>
       <div class="row">
         <button class="btn sm ${inPlan ? '' : 'primary'}" data-add="${r.id}">Add to plan</button>
         ${inPlan ? `<span class="small muted">In plan ×${inPlan}</span>` : ''}
       </div>
     </article>`;
   }
+  // ---------- Build a meal from what's in the pantry ----------
+  // Picks a protein, two vegetables, a starch or fiber, and a flavor from ticked items that fit your food rules.
+  const BUILD = { slot: 'lunch', seed: 0 };
+  const B_PROT = ['chicken', 'turkey', 'fish', 'eggs', 'beef', 'pork', 'tofu', 'm_chili', 'm_shredded', 'm_hbeggs', 'tuna', 'beans', 'chickpeas', 'lentils', 'm_lentil'];
+  const B_VEG = ['carrots', 'celery', 'zucchini', 'spinach', 'greens', 'tomato', 'cucumber', 'butternut', 'broccoli', 'cauliflower', 'cabbage', 'bellpepper', 'mushrooms', 'greenbeans', 'lettuce', 'frozenveg', 'peas', 'm_roastveg'];
+  const B_BASE = ['m_grain', 'grain', 'sweetpotato', 'potato', 'pasta', 'tortillas', 'beans', 'chickpeas'];
+  const B_FLAV = ['lemon', 'herbs', 'salsa', 'cheese', 'hummus', 'oliveoil', 'garlic', 'onion'];
+  // Breakfast keeps to breakfast foods: eggs or another protein, a vegetable, and maybe a tortilla.
+  const B_BFAST = { prot: ['eggs', 'm_hbeggs', 'tofu', 'm_shredded', 'turkey', 'chicken'], veg: ['spinach', 'tomato', 'greens', 'bellpepper', 'mushrooms', 'zucchini'], base: ['tortillas', 'sweetpotato', 'potato'], flav: ['salsa', 'herbs', 'cheese'] };
+  function buildPools() {
+    const fits = id => worst(itemHits(id)) !== 'avoid';
+    const ok = ids => ids.filter(id => ITEM[id] && has(id) && fits(id));
+    const mine = c => state.custom.filter(x => (x.c || 'other') === c && state.pantry[x.id] && fits(x.id)).map(x => x.id);
+    if (BUILD.slot === 'breakfast') return { prot: ok(B_BFAST.prot), veg: ok(B_BFAST.veg), base: ok(B_BFAST.base), flav: ok(B_BFAST.flav), bfast: 1 };
+    return { prot: [...ok(B_PROT), ...mine('meat')], veg: [...ok(B_VEG), ...mine('produce')], base: ok(B_BASE), flav: ok(B_FLAV) };
+  }
+  function buildCombos() {
+    const P = buildPools(), out = [], seen = new Set();
+    let x = BUILD.seed * 7919 + 17; const rnd = n => { x = (x * 1103515245 + 12345) % 2147483648; return n ? x % n : 0; };
+    const take = (arr, not) => { const a = arr.filter(id => !not.includes(id)); return a.length ? a[rnd(a.length)] : null; };
+    for (let i = 0; i < 24 && out.length < 3; i++) {
+      const p = take(P.prot, []); if (!p) break;
+      const v1 = take(P.veg, [p]), v2 = P.bfast ? null : take(P.veg, [p, v1]), b = take(P.base, [p, v1, v2]), f = take(P.flav, []);
+      const ids = [p, v1, v2, b, f].filter(Boolean), key = [...ids].sort().join();
+      if (seen.has(key)) continue; seen.add(key); out.push(ids);
+    }
+    return { P, out };
+  }
+  const short = id => ITEM[id].n.replace(/^(Ground|Canned|Cooked|Skinless|Frozen( shelled)?|Fresh) /i, '').split(/ or |,/)[0];
+  const buildName = ids => { const t = `${short(ids[0])} with ${ids[1] ? short(ids[1]).toLowerCase() : 'vegetables'}`; return t.charAt(0).toUpperCase() + t.slice(1); };
+  const B_AMT = { prot: '3 to 4 oz', veg: '1 cup', base: '1/2 cup', flav: 'to taste' };
+  function renderBuild() {
+    const el = document.getElementById('meal-build'); if (!el) return;
+    const { P, out } = buildCombos();
+    const miss = [!P.prot.length && 'a protein', !P.veg.length && 'a vegetable'].filter(Boolean);
+    el.innerHTML = `<div class="chips" style="margin:8px 0">${[['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner']].map(([k, n]) => `<button class="chip" data-bslot="${k}" aria-pressed="${BUILD.slot === k}">${n}</button>`).join('')}<button class="btn sm" data-bshuffle="1">Shuffle</button></div>` +
+      (miss.length ? `<p class="need">Tick ${miss.join(' and ')} on the Pantry tab first.</p>` :
+      out.map((ids, i) => `<div class="card" style="margin:8px 0"><b>${esc(ids.map(id => ITEM[id].n).join(', '))}</b>
+        <div class="row" style="margin-top:6px"><input type="text" id="bname-${i}" value="${esc(buildName(ids))}" aria-label="Meal name" style="flex:1;min-width:0"><button class="btn sm primary" data-bsave="${i}">Save as my meal</button></div></div>`).join('')) +
+      `<p class="small muted">Only things you've ticked that fit your food rules. Saved meals show up in Meals and on Today's pantry picks.</p>`;
+    el._combos = out;
+  }
+  document.getElementById('meal-build').addEventListener('click', e => {
+    const t = e.target;
+    if (t.dataset.bslot) { BUILD.slot = t.dataset.bslot; BUILD.seed++; renderBuild(); return; }
+    if (t.dataset.bshuffle) { BUILD.seed++; renderBuild(); return; }
+    if (t.dataset.bsave !== undefined) {
+      const ids = (e.currentTarget._combos || [])[+t.dataset.bsave]; if (!ids) return;
+      const role = id => B_PROT.includes(id) || (ITEM[id].custom && ITEM[id].c === 'meat') ? 'prot' : B_FLAV.includes(id) ? 'flav' : B_BASE.includes(id) && !B_VEG.includes(id) ? 'base' : 'veg';
+      const n = ((document.getElementById('bname-' + t.dataset.bsave) || {}).value || buildName(ids)).trim();
+      if (!n) return;
+      state.mine.push({ id: 'my_' + Date.now().toString(36), n, t: BUILD.slot, ings: ids.map(id => [id, B_AMT[role(id)]]), steps: 'Built from your pantry.', mine: 1 });
+      save(); rebuild(); render(); toast(`Saved ${n}`);
+    }
+  });
   function renderMeals() {
+    renderBuild();
     const f = document.getElementById('meal-filter');
     f.innerHTML = [['all', 'All'], ...TYPES].map(([k, n]) => `<button class="chip" data-filter="${k}" aria-pressed="${state.filter === k}">${esc(n)}</button>`).join('');
     const list = Object.values(RECIPE).filter(r => state.filter === 'all' ? r.t !== 'batch' : r.t === state.filter);
@@ -1429,7 +1795,7 @@ var HH = (function(){
       ['Ready after a batch cook', scored.filter(x => x.buy === 0 && x.cook > 0)],
       ['Missing 1 or 2 things', scored.filter(x => x.buy > 0 && x.buy <= 2)],
       ['Missing more', scored.filter(x => x.buy > 2)],
-      ["Doesn't fit your food rules", all.filter(x => x.off)],
+      ["Doesn't fit your food rules (each card says why; change rules under More > My rules)", all.filter(x => x.off)],
     ];
     document.getElementById('meal-groups').innerHTML = groups.filter(g => g[1].length).map(([h, xs]) =>
       `<div class="section-h"><h2>${h}</h2><span class="small muted">${xs.length}</span></div><div class="grid">${xs.map(x => mealCard(x.r)).join('')}</div>`
@@ -1573,15 +1939,18 @@ var HH = (function(){
   });
 
   // Fill the days: favor meals you can make with the fewest purchases, vary them, one bean serving a day.
-  document.getElementById('btn-fill').addEventListener('click', () => {
+  // Fill from any meal: same rules, but pantry doesn't count, so meals are spread out for variety.
+  function fillDays(any) {
     const days = Math.max(1, +state.days || 7);
-    const plan = {};
+    const plan = {}, none = [];
     let beans = 0;
-    const score = r => { const nd = needs(r); return hardBuy(nd).length + nd.cook.size * 0.3; };
+    const jit = {}; for (const r of Object.values(RECIPE)) jit[r.id] = Math.random() * 0.5;
+    const score = r => { if (any) return jit[r.id]; const nd = needs(r); return hardBuy(nd).length + nd.cook.size * 0.3; };
     const beanOf = r => r.plate ? plateNums(r.plate).beans : 0;
     // Dinners first, since lunch can pick up a bean serving if dinner didn't.
-    for (const [type, perRecipe] of [['breakfast', days], ['dinner', 2], ['lunch', 2], ['snack', 2], ['evening', days]]) {
+    for (const [type, perRecipe] of [['breakfast', days], ['dinner', any ? 1 : 2], ['lunch', any ? 1 : 2], ['snack', any ? 1 : 2], ['evening', days]]) {
       const pool = Object.values(RECIPE).filter(r => r.t === type && recipeHits(r).lvl !== 'avoid');
+      if (!pool.length && Object.values(RECIPE).some(r => r.t === type)) none.push(TYPE_NAME[type] || type);
       for (let d = 0; d < days && pool.length; d++) {
         const ranked = pool.map(r => {
           const used = plan[r.id] || 0;
@@ -1595,8 +1964,10 @@ var HH = (function(){
       }
     }
     state.plan = plan; state.got = {}; save(); render();
-    toast(`Planned ${days} days`);
-  });
+    toast(none.length ? `Planned ${days} days. No ${(none.length > 1 ? none.slice(0, -1).join(', ') + ' or ' + none[none.length - 1] : none[0]).toLowerCase()} fits your rules, so none was added. Try Build a meal.` : `Planned ${days} days${any ? ' from any meal. Your shopping list has what to buy' : ''}`);
+  }
+  document.getElementById('btn-fill').addEventListener('click', () => fillDays(false));
+  document.getElementById('btn-fillany').addEventListener('click', () => fillDays(true));
 
   // Planned week: the main app (same origin) stores the week's meals by day and the next cook session.
   const HELPER_KEY = 'dailyhelper.v1';
@@ -1953,6 +2324,14 @@ var HH = (function(){
     if (state.tab === 'add') renderMine();
   }
   showTab(state.tab);
+  queueReady();
+  // A phone can bring this page back from memory after you change your rules elsewhere. Reload so they apply.
+  const HELPER_RULES_KEY = 'dailyhelper.v1';
+  const RULES_AT_LOAD = JSON.stringify(USER_RULES);
+  const rulesNow = () => { try { const h = JSON.parse(localStorage.getItem(HELPER_RULES_KEY) || 'null'); return JSON.stringify(h && h.rules && typeof h.rules === 'object' ? h.rules : null); } catch (e) { return RULES_AT_LOAD; } };
+  const recheckRules = () => { if (rulesNow() !== RULES_AT_LOAD) location.reload(); };
+  window.addEventListener('pageshow', e => { if (e.persisted) recheckRules(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !(document.getElementById('grocery') && !document.getElementById('grocery').hidden)) recheckRules(); });
 })();
 </script>
 <script>if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
@@ -1978,9 +2357,10 @@ body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
     if (f.indexOf("pantry") === 0) cur = h === "grocery" || /[?&]grocery/.test(location.search) ? "grocery" : "pantry";
     else if (f.indexOf("checker") === 0) cur = "checker";
     else if (f.indexOf("sources") === 0) cur = "more";
-    else cur = h === "today" || h === "quick" || h === "tomorrow" || h === "" ? "today" : "more";
+    else cur = h === "today" || h === "quick" || h === "lite" || h === "start" || h === "tomorrow" || h === "" ? "today" : "more";
     document.querySelectorAll(".botnav a").forEach(function(a){ if (a.dataset.nav === cur) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
   }
+  try { var on = localStorage.getItem("dh.openOn") || ""; if (on === "lite" || on === "quick") { var t = document.querySelector('.botnav a[data-nav="today"]'); if (t) t.setAttribute("href", "index.html#start"); } } catch (_) {}
   mark(); window.addEventListener("hashchange", mark); window.addEventListener("dh-nav", mark);
   document.addEventListener("click", function(e){ var a = e.target.closest && e.target.closest('a[href*="grocery"]'); if (a) try { sessionStorage.setItem("open-grocery", "1"); } catch (_) {} }, true);
 })();

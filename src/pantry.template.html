@@ -71,6 +71,11 @@ textarea { width: 100%; min-height: 160px; resize: vertical; }
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; }
 .checks label { display: flex; gap: 8px; align-items: flex-start; padding: 4px 2px; cursor: pointer; border-radius: 6px; }
 .checks label:hover { background: var(--sunk); }
+.wdot { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; vertical-align: middle; cursor: pointer; background: var(--note); margin-left: 4px; }
+.wdot.avoid { background: var(--bad); } .wdot.ask, .wdot.limit { background: var(--warn); }
+.wbox { display: grid; gap: 6px; margin-top: 6px; }
+.pedit { display: grid; gap: 6px; margin-top: 6px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; }
+.prow { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .checks input { margin-top: 4px; accent-color: var(--accent); width: 16px; height: 16px; flex: none; }
 .checks .loc { color: var(--ok); font-size: 0.75rem; font-weight: 700; }
 .warn-line { font-size: 0.85rem; }
@@ -110,9 +115,9 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   .card { border: 0; padding: 0; }
 }
 /* Grocery mode: the shopping list full screen, big rows to tap in the store. */
-#grocery { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow-y: auto; padding: 12px max(16px, env(safe-area-inset-left, 0px)) 32px; }
+#grocery { position: fixed; inset: 0; z-index: 1000; background: var(--bg); overflow-y: auto; overscroll-behavior: contain; padding: 0 max(16px, env(safe-area-inset-left, 0px)) calc(32px + env(safe-area-inset-bottom, 0px)); }
 #grocery[hidden] { display: none; }
-#grocery .gbar { position: sticky; top: 0; background: var(--bg); display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid var(--line); }
+#grocery .gbar { position: sticky; top: 0; background: var(--bg); display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: calc(8px + env(safe-area-inset-top, 0px)) 0 8px; border-bottom: 1px solid var(--line); }
 #grocery h3 { margin: 16px 0 6px; font-size: .95rem; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .gitem { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 60px; padding: 10px 14px; margin: 6px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); font: inherit; font-size: 1.15rem; text-align: left; }
 .gitem .box { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--accent); display: grid; place-items: center; color: var(--on-accent); }
@@ -153,12 +158,19 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       </div>
       <div id="custom-warn"></div>
       <div id="label-form"></div>
+      <details class="small" id="receipt-box" style="margin-top:8px"><summary><b>Add from a receipt</b></summary>
+        <p class="small muted">On an iPhone, open the receipt photo, press and hold on the text, tap Select All, then Copy (Live Text). On Android, use Google Lens: Text, then Copy. Paste it here, or type what you bought, one per line.</p>
+        <textarea id="receipt-text" rows="6" style="width:100%" placeholder="ORG BNLS CHKN BRST   8.99&#10;SWT POTATOES 2.31&#10;CUCUMBER 1.29"></textarea>
+        <div class="row"><button class="btn" id="btn-receipt">Read it</button></div>
+        <div id="receipt-out"></div>
+      </details>
     </div>
     <div id="pantry-groups" class="panel"></div>
   </section>
 
   <!-- 2. Meals -->
   <section class="panel" id="p-meals" data-panel="meals" hidden>
+    <details class="card" id="build-box" style="margin-bottom:12px"><summary><b>Build a meal from what I have</b> <span class="small muted">only foods that fit your rules</span></summary><div id="meal-build"></div></details>
     <div class="row spread">
       <div class="chips" id="meal-filter"></div>
       <span class="small muted">Fiber and glycemic load are for your plate, scored the same way as the Meal Plan Checker.</span>
@@ -175,9 +187,10 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
           <label for="days">Days</label>
           <input type="number" id="days" min="1" max="14" value="7" style="width: 5em">
           <button class="btn primary" id="btn-fill">Fill these days from my pantry</button>
+          <button class="btn" id="btn-fillany">Fill from any meal</button>
           <button class="btn" id="btn-helper" hidden>Use my planned week</button>
         </div>
-        <p class="small muted">Fill picks a breakfast, lunch, dinner, snack and evening treat for each day, favoring what you already have. It keeps to your bean servings per day.</p>
+        <p class="small muted">Fill picks a breakfast, lunch, dinner, snack and evening treat for each day, favoring what you already have. Fill from any meal ignores your pantry and mixes in every meal that fits your rules, and the shopping list shows what to buy. Both keep to your bean servings per day.</p>
         <div id="plan-stats" class="row"></div>
         <div id="plan-list"></div>
       </div>
@@ -217,7 +230,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
         </div>
         <label class="small muted" for="new-ings">Ingredients, one per line, like "1 can chickpeas"</label>
         <textarea id="new-ings"></textarea>
-        <input type="text" id="new-steps" placeholder="How to make it (optional)" aria-label="How to make it">
+        <label class="small muted" for="new-steps">How to make it (optional), each step on its own line</label>
+        <textarea id="new-steps" placeholder="1. Brown the meat with the onion..." aria-label="How to make it" style="min-height:100px"></textarea>
         <div id="new-warn"></div>
         <div class="row"><button class="btn primary" id="btn-save-meal">Save meal</button></div>
       </div>
@@ -266,10 +280,13 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   // Household: people who share meals, set on the app's Household page. Each person is checked against their own rules.
 /*HOUSEHOLD*/
   const HHH = HH.fromStorage('dailyhelper.v1'); HH.style();
-  const LEVELS = { avoid: 'Avoid', ask: 'Check', limit: 'Limit', note: 'Note' };
+  const LEVELS = { avoid: 'Avoid', ask: 'Check', limit: 'Keep occasional', note: 'Note' };
   const ORDER = ['avoid', 'ask', 'limit', 'note'];
   function scan(text) {
     const taken = [], hits = [];
+    // "gluten free", "dairy-free", "free of soy", "no added sugar", "without eggs": the named food is what's left out, so it can't trigger a warning.
+    const NEG = /\b([a-z]+)[ -]free\b|\b(?:free (?:of|from)|no(?: added)?|without|zero)[ -]([a-z]+)\b/gi;
+    for (let n; (n = NEG.exec(text));) { const w = n[1] || n[2], s = n.index + n[0].toLowerCase().indexOf(w.toLowerCase(), n[1] ? 0 : n[0].length - w.length); taken.push([s, s + w.length]); }
     for (const r of RULES) {
       r.re.lastIndex = 0;
       let m;
@@ -359,7 +376,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     onion: ['onion|shallot|leek|scallion'], garlic: ['garlic', 'powder|salt'], carrots: ['carrot'], celery: ['celery', 'salt|seed'],
     zucchini: ['zucchini|courgette|yellow squash|summer squash'], spinach: ['spinach'], greens: ['kale|chard|collards?|bok choy|mustard greens|cooking greens'],
     tomato: ['tomato', 'canned|can|sauce|paste|crushed|diced|sun.?dried'], cucumber: ['cucumber'], sweetpotato: ['sweet potato|yam'],
-    butternut: ['butternut|acorn squash|winter squash|pumpkin|delicata|kabocha|spaghetti squash', 'seed|pie|spice|canned'], lemon: ['lemon|lime', 'grass'],
+    butternut: ['butternut|acorn squash|winter squash|squash winter|pumpkin|delicata|kabocha|hubbard', 'seed|pie|spice|canned'], lemon: ['lemon|lime', 'grass'],
     herbs: ['cilantro|parsley|basil|mint|dill|fresh herbs', 'tea|dried'], apple: ['apple', 'sauce|juice|cider|vinegar'],
     berries: ['berry|berries|strawberr(?:y|ies)|blueberr(?:y|ies)|raspberr(?:y|ies)|blackberr(?:y|ies)', 'jam|jelly|juice'],
     broccoli: ['broccoli|broccolini'], cauliflower: ['cauliflower'], cabbage: ['cabbage|coleslaw|slaw'], bellpepper: ['bell pepper|sweet pepper|red pepper|green pepper|yellow pepper', 'flake'],
@@ -612,7 +629,9 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     }
   } catch (e) {}
   let memo = null;   // what you have and how items sit with your rules, worked out again after each change
-  const save = () => { memo = null; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} };
+  const save = () => { memo = null; try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} queueReady(); };
+  let readyT = null;
+  function queueReady() { clearTimeout(readyT); readyT = setTimeout(() => { try { writeReady(); } catch (e) {} }, 50); }
 
   let ITEM = {}, RECIPE = {};
   function rebuild() {
@@ -706,6 +725,21 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     return { buy, cook, others };
   }
 
+  // What each meal still needs, for the app's Today and Tomorrow (pantry-first plan). Same origin, so it reads this.
+  const sigOf = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h << 5) + h + t.charCodeAt(i)) | 0; return String(h); };
+  function writeReady() {
+    const saved = cooking; cooking = new Set();
+    const out = {};
+    for (const r of Object.values(RECIPE)) {
+      if (r.t === 'batch') continue;
+      const nd = needs(r), hard = hardBuy(nd);
+      out[r.id] = { n: r.n, t: r.t, buy: hard.map(id => ITEM[id]?.n || id), cook: [...nd.cook].map(b => RECIPE[b]?.n || b), off: recipeHits(r).lvl === 'avoid' ? 1 : 0, mine: r.mine ? 1 : 0 };
+    }
+    cooking = saved;
+    let raw = ''; try { raw = localStorage.getItem(KEY) || ''; } catch (e) {}
+    localStorage.setItem('pantryplanner.ready', JSON.stringify({ at: Date.now(), sig: sigOf(raw + '|' + JSON.stringify(USER_RULES)), r: out }));
+  }
+
   // ---------- Tabs ----------
   const tabs = document.querySelectorAll('.tab');
   function showTab(t) {
@@ -729,6 +763,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   }
 
   // ---------- 1. Pantry ----------
+  // Items you added show just the name and a warning dot; "edit" opens section, label details and remove.
+  const PANTRY_OPEN = new Set(), WARN_OPEN = new Set();
   function renderPantry() {
     const q = document.getElementById('pantry-search').value.trim().toLowerCase();
     const out = [];
@@ -740,12 +776,15 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
         ${cid === 'cooked' ? '<p class="small muted">Tick what\'s in your freezer or fridge after a cook day. Untick it when the last bag is gone.</p>' : ''}
         ${cid === 'others' ? '<p class="small muted">Only for other people\'s plates, not yours.</p>' : ''}
         <div class="checks">${items.map(i => {
-          const w = i.custom ? warnFor(i.n + ' ' + (i.label?.ingredients || '')) : null;
+          const w = i.custom ? warnFor(i.n + ' ' + (i.label?.ingredients || '')) : null, wOff = w && (state.warnOff || {})[i.id] === w.text;
           const cov = coveredBy(i.id), as = i.custom ? matchIds(i.n).map(id => ITEM[id] && ITEM[id].n).filter(Boolean) : [];
           return `<label><input type="checkbox" data-item="${i.id}" ${state.pantry[i.id] ? 'checked' : ''}><span>${esc(i.n)}${localNow(i) ? ' <span class="loc">local now</span>' : ''}
-            ${cov ? `<br><span class="small muted">Covered by ${esc(cov.join(', '))}</span>` : ''}${as.length ? `<br><span class="small muted">Counts as ${esc(as.join(', '))}</span>` : ''}
-            ${labelLine(i.label)}${w ? `<br><span class="warn-line ${w.lvl}">${esc(w.text)}</span>` : ''}
-            ${i.custom ? `<select class="sm" data-move-custom="${i.id}" aria-label="Move ${esc(i.n)} to another section">${CATS.filter(([id]) => id !== 'cooked').map(([id, n]) => `<option value="${id}" ${id === i.c ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select> <button class="btn ghost sm" data-edit-custom="${i.id}" aria-label="Edit ${esc(i.n)}">edit</button> ` : ''}<button class="btn ghost sm" data-del-custom="${i.id}" aria-label="Remove ${esc(i.n)} from my list">remove</button></span></label>`;
+            ${cov ? `<br><span class="small muted">Covered by ${esc(cov.join(', '))}</span>` : ''}${!i.custom ? labelLine(i.label) : ''}
+            ${w && !wOff ? ` <button class="wdot ${w.lvl}" data-wdot="${i.id}" aria-expanded="${WARN_OPEN.has(i.id)}" aria-label="Food warning for ${esc(i.n)}"></button>` : ''}${w && !wOff && WARN_OPEN.has(i.id) ? `<span class="wbox"><span class="warn-line ${w.lvl}">${esc(w.text)}</span><button class="btn ghost sm" data-woff="${i.id}">Not a problem, hide it</button></span>` : ''}
+            ${i.custom ? ` <button class="btn ghost sm" data-open-custom="${i.id}" aria-expanded="${PANTRY_OPEN.has(i.id)}" aria-label="Edit ${esc(i.n)}">${PANTRY_OPEN.has(i.id) ? 'done' : 'edit'}</button>` : ` <button class="btn ghost sm" data-del-custom="${i.id}" aria-label="Remove ${esc(i.n)} from my list">remove</button>`}
+            ${i.custom && PANTRY_OPEN.has(i.id) ? `<span class="pedit">${wOff ? `<span class="prow"><span class="small muted">Warning hidden: ${esc(w.text)}</span> <button class="btn ghost sm" data-won="${i.id}">show it again</button></span>` : ''}${as.length ? `<span class="small muted">Counts as ${esc(as.join(', '))}</span><br>` : ''}${labelLine(i.label).replace(/^<br>/, '')}
+              <span class="prow">Section <select class="sm" data-move-custom="${i.id}" aria-label="Move ${esc(i.n)} to another section">${CATS.filter(([id]) => id !== 'cooked').map(([id, n]) => `<option value="${id}" ${id === i.c ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></span>
+              <span class="prow"><button class="btn ghost sm" data-edit-custom="${i.id}">label details</button> <button class="btn ghost sm" data-del-custom="${i.id}" aria-label="Remove ${esc(i.n)}">remove</button></span></span>` : ''}</span></label>`;
         }).join('')}</div></div>`);
     }
     const nh = Object.keys(state.hidden || {}).length;
@@ -763,6 +802,18 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   });
   document.getElementById('pantry-groups').addEventListener('click', e => {
     if (e.target.id === 'btn-unhide') { state.hidden = {}; save(); render(); return; }
+    const wd = e.target.dataset.wdot, wo = e.target.dataset.woff, wn = e.target.dataset.won;
+    if (wd) { e.preventDefault(); if (WARN_OPEN.has(wd)) WARN_OPEN.delete(wd); else WARN_OPEN.add(wd); renderPantry(); return; }
+    if (wo || wn) { e.preventDefault(); const c = state.custom.find(x => x.id === (wo || wn)); if (!c) return;
+      state.warnOff = state.warnOff || {};
+      // Hidden for this item and this exact warning; a different warning (say, after editing its ingredients) shows again.
+      if (wo) { const w = warnFor(c.n + ' ' + (c.label?.ingredients || '')); if (w) state.warnOff[c.id] = w.text; WARN_OPEN.delete(c.id); toast(`Warning hidden for ${c.n}. Undo under edit.`); }
+      else delete state.warnOff[c.id];
+      save(); renderPantry(); return; }
+    if (e.target.closest('.wbox')) { e.preventDefault(); return; }
+    const op = e.target.dataset.openCustom;
+    if (op) { e.preventDefault(); if (PANTRY_OPEN.has(op)) PANTRY_OPEN.delete(op); else PANTRY_OPEN.add(op); renderPantry(); return; }
+    if (e.target.closest('.pedit') && !/^(BUTTON|SELECT|OPTION)$/.test(e.target.tagName)) { e.preventDefault(); }
     const ed = e.target.dataset.editCustom;
     if (ed) {
       // Open an item you added in the label form, to fix its name or fill in what a photo missed. Checks run again as you type.
@@ -872,7 +923,71 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     save(); rebuild(); render(); toast(`Added ${n} to ${(CATS.find(c => c[0] === (known ? known.c : cat)) || [, 'your pantry'])[1]}`);
   }
   document.getElementById('btn-add-custom').addEventListener('click', addCustom);
+  // ---------- Add from a receipt: paste the text (Live Text or Google Lens), tick what it recognizes ----------
+  const RC_SKIP = /\b(sub ?total|total|tax|change|cash|visa|mastercard|amex|debit|credit|card|balance|savings?|you saved|coupon|discount|thank|member|points?|receipt|store|cashier|register|approved|auth|bag fee|bottle dep|crv|items? sold|item count|tender|shopping with|customer|cashier|account|loyalty|phone|www|\.com)\b/i;
+  const RC_ABBR = { org: '', orgnc: '', organic: '', og: '', chkn: 'chicken', chk: 'chicken', chick: 'chicken', brst: 'breast', bnls: 'boneless', bls: 'boneless', sknls: 'skinless', skls: 'skinless',
+    grnd: 'ground', grd: 'ground', gr: 'ground', bf: 'beef', swt: 'sweet', sw: 'sweet', pot: 'potato', pots: 'potatoes', pto: 'potato', cuc: 'cucumber', cucumb: 'cucumber', cuke: 'cucumber', cukes: 'cucumbers',
+    blk: 'black', bn: 'beans', bns: 'beans', grbnzo: 'garbanzo', garb: 'garbanzo', chkpea: 'chickpeas', chkpeas: 'chickpeas', zuc: 'zucchini', zucc: 'zucchini', spin: 'spinach', spnch: 'spinach',
+    lett: 'lettuce', rom: 'romaine', bluebr: 'blueberries', blubry: 'blueberries', blubr: 'blueberries', rasp: 'raspberries', rspbry: 'raspberries', strwb: 'strawberries', strw: 'strawberries', strwbry: 'strawberries',
+    blkbry: 'blackberries', sqsh: 'squash', sq: 'squash', btrnut: 'butternut', bnut: 'butternut', btrnt: 'butternut', sard: 'sardines', sardn: 'sardines', slmn: 'salmon', salm: 'salmon', tky: 'turkey',
+    lmb: 'lamb', frz: 'frozen', frzn: 'frozen', cnd: 'canned', evoo: 'olive oil', pmpkn: 'pumpkin', pmpk: 'pumpkin', onn: 'onion', onio: 'onion', yel: 'yellow', grlc: 'garlic', garl: 'garlic', cil: 'cilantro',
+    cilan: 'cilantro', aspar: 'asparagus', asprgs: 'asparagus', artich: 'artichoke', quin: 'quinoa', bkwht: 'buckwheat', psyl: 'psyllium', wlnt: 'walnuts', wlnts: 'walnuts', pcn: 'pecans', pcns: 'pecans',
+    sunfl: 'sunflower', moz: 'mozzarella', mozz: 'mozzarella', chs: 'cheese', crm: 'cream', yog: 'yogurt', ygrt: 'yogurt', brth: 'broth', bnlss: 'boneless', grn: 'green', grns: 'greens', prsmn: 'persimmon',
+    pers: 'persimmon', kiw: 'kiwi', lmn: 'lemon', avo: 'avocado', avoc: 'avocado', tom: 'tomato', toms: 'tomatoes', beet: 'beets', jalap: 'jalapeno', jlpno: 'jalapeno', lks: 'leeks', chrd: 'chard', kl: 'kale' };
+  function receiptClean(line) {
+    let t = line.toLowerCase().replace(/\$?\d+\.\d{2}\s*[a-z]{0,2}\b/g, ' ').replace(/\d+(\.\d+)?\s*(lb|lbs|oz|kg|g|ea|ct|pk)\b\s*(@|x)?/g, ' ')
+      .replace(/@\s*\S+/g, ' ').replace(/\b\d{3,}\b/g, ' ').replace(/^\s*\d+\s*(x|@)?\s+/, ' ').replace(/[^a-z\s'-]/g, ' ');
+    t = t.split(/\s+/).map(w => (w in RC_ABBR ? RC_ABBR[w] : w)).filter(w => w.length > 1).join(' ').trim();
+    return t;
+  }
+  function receiptMatch(t) {
+    const ids = new Set(matchIds(t).filter(id => ITEM[id]));
+    for (const i of ITEMS) { if (/^m_/.test(i.id) || MATCH_RE[i.id]) continue;
+      for (const part of i.n.toLowerCase().replace(/\(.*?\)/g, '').split(/\s+or\s+|,|\//)) { const ph = part.trim(); if (ph.length < 3) continue;
+        if (new RegExp('(?<![a-z])' + ph.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:e?s)?(?![a-z])').test(t)) { ids.add(i.id); break; } } }
+    for (const c of state.custom) if (c.n.toLowerCase() === t) ids.add(c.id);
+    return [...ids];
+  }
+  let RECEIPT = [], RC_UNDO = null;
+  function renderReceipt() {
+    const out = document.getElementById('receipt-out');
+    if (!RECEIPT.length) { out.innerHTML = RC_UNDO ? `<div class="row"><button class="btn ghost" id="btn-receipt-undo">Undo that receipt</button></div>` : ''; return; }
+    const found = RECEIPT.filter(r => r.ids.length).length;
+    out.innerHTML = `<p class="small">Found ${found} of ${RECEIPT.length} lines. Untick anything that's wrong, then add.</p>` + RECEIPT.map((r, ri) => `<div class="small" style="margin:4px 0"><span class="muted">${esc(r.line.trim())}</span><br>`
+      + (r.ids.length ? r.ids.map(id => `<label style="margin-right:10px"><input type="checkbox" data-rc="${ri}" data-rcid="${id}" ${r.off[id] ? '' : 'checked'}> ${esc((ITEM[id] && ITEM[id].n) || id)}${state.pantry[id] ? ' <span class="muted">(already ticked)</span>' : ''}</label>`).join('')
+        : `<label><input type="checkbox" data-rc="${ri}" data-rcnew="1" ${r.add ? 'checked' : ''}> Add as my own item: </label><input type="text" data-rcname="${ri}" value="${esc(r.name)}" style="width:auto">`) + '</div>').join('')
+      + `<div class="row"><button class="btn primary" id="btn-receipt-add">Add ticked items to my pantry</button></div>`;
+  }
+  document.getElementById('btn-receipt').addEventListener('click', () => {
+    const lines = document.getElementById('receipt-text').value.split(/\n+/).filter(l => /[a-z]{3}/i.test(l) && !RC_SKIP.test(l));
+    RC_UNDO = null;
+    RECEIPT = lines.map(line => { const t = receiptClean(line); return { line, t, ids: t ? receiptMatch(t) : [], off: {}, add: false, name: t.replace(/\b\w/g, ch => ch.toUpperCase()) }; }).filter(r => r.t);
+    renderReceipt();
+    if (!RECEIPT.length) toast('No food lines found. Paste the receipt text, one item per line.');
+  });
+  document.getElementById('receipt-out').addEventListener('change', e => {
+    const ri = e.target.dataset.rc, nm = e.target.dataset.rcname;
+    if (nm !== undefined) { RECEIPT[+nm].name = e.target.value; return; }
+    if (ri === undefined) return;
+    const r = RECEIPT[+ri];
+    if (e.target.dataset.rcnew) r.add = e.target.checked; else r.off[e.target.dataset.rcid] = !e.target.checked;
+  });
+  document.getElementById('receipt-out').addEventListener('click', e => {
+    if (e.target.id === 'btn-receipt-undo' && RC_UNDO) { for (const id of RC_UNDO.ticked) delete state.pantry[id]; state.custom = state.custom.filter(c => !RC_UNDO.custom.includes(c.id));
+      RC_UNDO = null; renderReceipt(); save(); rebuild(); render(); toast('Took those items back off your pantry'); return; }
+    if (e.target.id !== 'btn-receipt-add') return;
+    let n = 0; const undo = { ticked: [], custom: [] };
+    for (const r of RECEIPT) {
+      for (const id of r.ids) if (!r.off[id]) { if (!state.pantry[id]) { n++; undo.ticked.push(id); } state.pantry[id] = 1; }
+      if (!r.ids.length && r.add && r.name.trim()) { const nm = r.name.trim(), known = Object.values(ITEM).find(i => i.n.toLowerCase() === nm.toLowerCase());
+        const id = known ? known.id : 'x_' + nm.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now().toString(36) + n;
+        if (!known) { state.custom.push({ id, n: nm, c: 'other' }); undo.custom.push(id); } if (!state.pantry[id]) { n++; undo.ticked.push(id); } state.pantry[id] = 1; }
+    }
+    RECEIPT = []; document.getElementById('receipt-text').value = ''; RC_UNDO = n ? undo : null; renderReceipt();
+    save(); rebuild(); render(); toast(n ? `Added ${n} item${n > 1 ? 's' : ''} to your pantry` : 'Those were already in your pantry');
+  });
   customName.addEventListener('keydown', e => { if (e.key === 'Enter') addCustom(); });
+
 
   // ---------- Nutrition label photo (only when served by the app, which reads the photo offline) ----------
   const LABEL_FIELDS = [['serving', 'Serving size', 'text'], ['servings', 'Servings per container', 'text'], ['calories', 'Calories', 'num'],
@@ -980,6 +1095,15 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     seen = seen || new Set(); if (seen.has(r.id)) return ''; seen.add(r.id);
     return r.n + ' ' + r.ings.filter(e => e[2] !== 'others').map(e => idsOf(e).map(id => { const it = ITEM[id], b = RECIPE[id] || (it && it.make && RECIPE[it.make]); return (it ? it.n : '') + ' ' + (b ? hhText(b, seen) : ''); }).join(' ')).join(' ');
   }
+  // Which of your food rules a meal trips, and why, so "Doesn't fit" isn't a mystery.
+  function ruleLines(r) {
+    const { hits } = recipeHits(r), by = new Map();
+    for (const h of hits) { if (h.rule.level === 'note') continue; const k = h.rule.label; if (!by.has(k)) by.set(k, { lvl: h.rule.level, why: h.rule.why, words: new Set() }); by.get(k).words.add(h.word.toLowerCase()); }
+    if (!by.size) return '';
+    const name = { avoid: "Doesn't fit", ask: 'Check', limit: 'Keep occasional' };
+    return [...by].sort((a, b) => ORDER.indexOf(a[1].lvl) - ORDER.indexOf(b[1].lvl)).map(([label, x]) =>
+      `<p class="need small"><span class="pill ${x.lvl === 'avoid' ? 'avoid' : 'limit'}">${name[x.lvl] || x.lvl}</span> <b>${esc(label)}</b> (${esc([...x.words].join(', '))})${x.why ? `. <span class="muted">${esc(x.why)}</span>` : ''}</p>`).join('');
+  }
   function mealCard(r) {
     const nd = needs(r), fit = recipeHits(r);
     const hard = hardBuy(nd), nBuy = hard.length;
@@ -1018,19 +1142,76 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       <div class="bar" aria-label="${haveN} of ${counts.length} ingredients in stock"><i style="width:${pct}%"></i></div>
       ${flagLines}
       ${!nBuy && !nd.cook.size ? '<p class="need"><b>You have everything.</b></p>' : ''}
+      ${ruleLines(r)}
       ${cookList.length ? `<p class="need">Cook first: ${cookList.join(', ')}</p>` : ''}
       ${buyList.length ? `<p class="need">Buy: ${buyList.join(', ')}</p>` : ''}
       ${soft.length ? `<p class="small muted">Check you have: ${soft.map(id => esc(ITEM[id].n)).join(', ')}</p>` : ''}
       ${r.others ? `<p class="small muted">Others add ${esc(r.others)}.</p>` : ''}
       ${r.shared || r.t === 'batch' ? HH.tableHtml(hhText(r), HHH, { title: 'At the table' }) : ''}
-      <details><summary>Ingredients and steps</summary><ul>${ingList}</ul>${r.steps ? `<p class="small" style="margin-top:6px">${esc(r.steps)}</p>` : ''}</details>
+      <details><summary>Ingredients and steps</summary><ul>${ingList}</ul>${r.steps ? `<p class="small" style="margin-top:6px;white-space:pre-line">${esc(r.steps)}</p>` : ''}</details>
       <div class="row">
         <button class="btn sm ${inPlan ? '' : 'primary'}" data-add="${r.id}">Add to plan</button>
         ${inPlan ? `<span class="small muted">In plan ×${inPlan}</span>` : ''}
       </div>
     </article>`;
   }
+  // ---------- Build a meal from what's in the pantry ----------
+  // Picks a protein, two vegetables, a starch or fiber, and a flavor from ticked items that fit your food rules.
+  const BUILD = { slot: 'lunch', seed: 0 };
+  const B_PROT = ['chicken', 'turkey', 'fish', 'eggs', 'beef', 'pork', 'tofu', 'm_chili', 'm_shredded', 'm_hbeggs', 'tuna', 'beans', 'chickpeas', 'lentils', 'm_lentil'];
+  const B_VEG = ['carrots', 'celery', 'zucchini', 'spinach', 'greens', 'tomato', 'cucumber', 'butternut', 'broccoli', 'cauliflower', 'cabbage', 'bellpepper', 'mushrooms', 'greenbeans', 'lettuce', 'frozenveg', 'peas', 'm_roastveg'];
+  const B_BASE = ['m_grain', 'grain', 'sweetpotato', 'potato', 'pasta', 'tortillas', 'beans', 'chickpeas'];
+  const B_FLAV = ['lemon', 'herbs', 'salsa', 'cheese', 'hummus', 'oliveoil', 'garlic', 'onion'];
+  // Breakfast keeps to breakfast foods: eggs or another protein, a vegetable, and maybe a tortilla.
+  const B_BFAST = { prot: ['eggs', 'm_hbeggs', 'tofu', 'm_shredded', 'turkey', 'chicken'], veg: ['spinach', 'tomato', 'greens', 'bellpepper', 'mushrooms', 'zucchini'], base: ['tortillas', 'sweetpotato', 'potato'], flav: ['salsa', 'herbs', 'cheese'] };
+  function buildPools() {
+    const fits = id => worst(itemHits(id)) !== 'avoid';
+    const ok = ids => ids.filter(id => ITEM[id] && has(id) && fits(id));
+    const mine = c => state.custom.filter(x => (x.c || 'other') === c && state.pantry[x.id] && fits(x.id)).map(x => x.id);
+    if (BUILD.slot === 'breakfast') return { prot: ok(B_BFAST.prot), veg: ok(B_BFAST.veg), base: ok(B_BFAST.base), flav: ok(B_BFAST.flav), bfast: 1 };
+    return { prot: [...ok(B_PROT), ...mine('meat')], veg: [...ok(B_VEG), ...mine('produce')], base: ok(B_BASE), flav: ok(B_FLAV) };
+  }
+  function buildCombos() {
+    const P = buildPools(), out = [], seen = new Set();
+    let x = BUILD.seed * 7919 + 17; const rnd = n => { x = (x * 1103515245 + 12345) % 2147483648; return n ? x % n : 0; };
+    const take = (arr, not) => { const a = arr.filter(id => !not.includes(id)); return a.length ? a[rnd(a.length)] : null; };
+    for (let i = 0; i < 24 && out.length < 3; i++) {
+      const p = take(P.prot, []); if (!p) break;
+      const v1 = take(P.veg, [p]), v2 = P.bfast ? null : take(P.veg, [p, v1]), b = take(P.base, [p, v1, v2]), f = take(P.flav, []);
+      const ids = [p, v1, v2, b, f].filter(Boolean), key = [...ids].sort().join();
+      if (seen.has(key)) continue; seen.add(key); out.push(ids);
+    }
+    return { P, out };
+  }
+  const short = id => ITEM[id].n.replace(/^(Ground|Canned|Cooked|Skinless|Frozen( shelled)?|Fresh) /i, '').split(/ or |,/)[0];
+  const buildName = ids => { const t = `${short(ids[0])} with ${ids[1] ? short(ids[1]).toLowerCase() : 'vegetables'}`; return t.charAt(0).toUpperCase() + t.slice(1); };
+  const B_AMT = { prot: '3 to 4 oz', veg: '1 cup', base: '1/2 cup', flav: 'to taste' };
+  function renderBuild() {
+    const el = document.getElementById('meal-build'); if (!el) return;
+    const { P, out } = buildCombos();
+    const miss = [!P.prot.length && 'a protein', !P.veg.length && 'a vegetable'].filter(Boolean);
+    el.innerHTML = `<div class="chips" style="margin:8px 0">${[['breakfast', 'Breakfast'], ['lunch', 'Lunch'], ['dinner', 'Dinner']].map(([k, n]) => `<button class="chip" data-bslot="${k}" aria-pressed="${BUILD.slot === k}">${n}</button>`).join('')}<button class="btn sm" data-bshuffle="1">Shuffle</button></div>` +
+      (miss.length ? `<p class="need">Tick ${miss.join(' and ')} on the Pantry tab first.</p>` :
+      out.map((ids, i) => `<div class="card" style="margin:8px 0"><b>${esc(ids.map(id => ITEM[id].n).join(', '))}</b>
+        <div class="row" style="margin-top:6px"><input type="text" id="bname-${i}" value="${esc(buildName(ids))}" aria-label="Meal name" style="flex:1;min-width:0"><button class="btn sm primary" data-bsave="${i}">Save as my meal</button></div></div>`).join('')) +
+      `<p class="small muted">Only things you've ticked that fit your food rules. Saved meals show up in Meals and on Today's pantry picks.</p>`;
+    el._combos = out;
+  }
+  document.getElementById('meal-build').addEventListener('click', e => {
+    const t = e.target;
+    if (t.dataset.bslot) { BUILD.slot = t.dataset.bslot; BUILD.seed++; renderBuild(); return; }
+    if (t.dataset.bshuffle) { BUILD.seed++; renderBuild(); return; }
+    if (t.dataset.bsave !== undefined) {
+      const ids = (e.currentTarget._combos || [])[+t.dataset.bsave]; if (!ids) return;
+      const role = id => B_PROT.includes(id) || (ITEM[id].custom && ITEM[id].c === 'meat') ? 'prot' : B_FLAV.includes(id) ? 'flav' : B_BASE.includes(id) && !B_VEG.includes(id) ? 'base' : 'veg';
+      const n = ((document.getElementById('bname-' + t.dataset.bsave) || {}).value || buildName(ids)).trim();
+      if (!n) return;
+      state.mine.push({ id: 'my_' + Date.now().toString(36), n, t: BUILD.slot, ings: ids.map(id => [id, B_AMT[role(id)]]), steps: 'Built from your pantry.', mine: 1 });
+      save(); rebuild(); render(); toast(`Saved ${n}`);
+    }
+  });
   function renderMeals() {
+    renderBuild();
     const f = document.getElementById('meal-filter');
     f.innerHTML = [['all', 'All'], ...TYPES].map(([k, n]) => `<button class="chip" data-filter="${k}" aria-pressed="${state.filter === k}">${esc(n)}</button>`).join('');
     const list = Object.values(RECIPE).filter(r => state.filter === 'all' ? r.t !== 'batch' : r.t === state.filter);
@@ -1042,7 +1223,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       ['Ready after a batch cook', scored.filter(x => x.buy === 0 && x.cook > 0)],
       ['Missing 1 or 2 things', scored.filter(x => x.buy > 0 && x.buy <= 2)],
       ['Missing more', scored.filter(x => x.buy > 2)],
-      ["Doesn't fit your food rules", all.filter(x => x.off)],
+      ["Doesn't fit your food rules (each card says why; change rules under More > My rules)", all.filter(x => x.off)],
     ];
     document.getElementById('meal-groups').innerHTML = groups.filter(g => g[1].length).map(([h, xs]) =>
       `<div class="section-h"><h2>${h}</h2><span class="small muted">${xs.length}</span></div><div class="grid">${xs.map(x => mealCard(x.r)).join('')}</div>`
@@ -1186,15 +1367,18 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   });
 
   // Fill the days: favor meals you can make with the fewest purchases, vary them, one bean serving a day.
-  document.getElementById('btn-fill').addEventListener('click', () => {
+  // Fill from any meal: same rules, but pantry doesn't count, so meals are spread out for variety.
+  function fillDays(any) {
     const days = Math.max(1, +state.days || 7);
-    const plan = {};
+    const plan = {}, none = [];
     let beans = 0;
-    const score = r => { const nd = needs(r); return hardBuy(nd).length + nd.cook.size * 0.3; };
+    const jit = {}; for (const r of Object.values(RECIPE)) jit[r.id] = Math.random() * 0.5;
+    const score = r => { if (any) return jit[r.id]; const nd = needs(r); return hardBuy(nd).length + nd.cook.size * 0.3; };
     const beanOf = r => r.plate ? plateNums(r.plate).beans : 0;
     // Dinners first, since lunch can pick up a bean serving if dinner didn't.
-    for (const [type, perRecipe] of [['breakfast', days], ['dinner', 2], ['lunch', 2], ['snack', 2], ['evening', days]]) {
+    for (const [type, perRecipe] of [['breakfast', days], ['dinner', any ? 1 : 2], ['lunch', any ? 1 : 2], ['snack', any ? 1 : 2], ['evening', days]]) {
       const pool = Object.values(RECIPE).filter(r => r.t === type && recipeHits(r).lvl !== 'avoid');
+      if (!pool.length && Object.values(RECIPE).some(r => r.t === type)) none.push(TYPE_NAME[type] || type);
       for (let d = 0; d < days && pool.length; d++) {
         const ranked = pool.map(r => {
           const used = plan[r.id] || 0;
@@ -1208,8 +1392,10 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       }
     }
     state.plan = plan; state.got = {}; save(); render();
-    toast(`Planned ${days} days`);
-  });
+    toast(none.length ? `Planned ${days} days. No ${(none.length > 1 ? none.slice(0, -1).join(', ') + ' or ' + none[none.length - 1] : none[0]).toLowerCase()} fits your rules, so none was added. Try Build a meal.` : `Planned ${days} days${any ? ' from any meal. Your shopping list has what to buy' : ''}`);
+  }
+  document.getElementById('btn-fill').addEventListener('click', () => fillDays(false));
+  document.getElementById('btn-fillany').addEventListener('click', () => fillDays(true));
 
   // Planned week: the main app (same origin) stores the week's meals by day and the next cook session.
   const HELPER_KEY = 'dailyhelper.v1';
@@ -1566,6 +1752,14 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     if (state.tab === 'add') renderMine();
   }
   showTab(state.tab);
+  queueReady();
+  // A phone can bring this page back from memory after you change your rules elsewhere. Reload so they apply.
+  const HELPER_RULES_KEY = 'dailyhelper.v1';
+  const RULES_AT_LOAD = JSON.stringify(USER_RULES);
+  const rulesNow = () => { try { const h = JSON.parse(localStorage.getItem(HELPER_RULES_KEY) || 'null'); return JSON.stringify(h && h.rules && typeof h.rules === 'object' ? h.rules : null); } catch (e) { return RULES_AT_LOAD; } };
+  const recheckRules = () => { if (rulesNow() !== RULES_AT_LOAD) location.reload(); };
+  window.addEventListener('pageshow', e => { if (e.persisted) recheckRules(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !(document.getElementById('grocery') && !document.getElementById('grocery').hidden)) recheckRules(); });
 })();
 </script>
 </body>

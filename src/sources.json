@@ -438,6 +438,42 @@
     "Health routine"
    ],
    "status": "cited"
+  },
+  {
+   "id": "anthropic-api",
+   "title": "Claude API documentation",
+   "org": "Anthropic",
+   "kind": "Website",
+   "url": "https://platform.claude.com/docs/",
+   "topics": [
+    "Your own AI (optional)"
+   ],
+   "status": "cited",
+   "note": "Used only if you turn on Your own AI and add your own key. How the app sends your text to Claude."
+  },
+  {
+   "id": "openai-api",
+   "title": "OpenAI API documentation",
+   "org": "OpenAI",
+   "kind": "Website",
+   "url": "https://platform.openai.com/docs/",
+   "topics": [
+    "Your own AI (optional)"
+   ],
+   "status": "cited",
+   "note": "Used only if you turn on Your own AI and add your own key. How the app sends your text to ChatGPT models."
+  },
+  {
+   "id": "gemini-api",
+   "title": "Gemini API documentation",
+   "org": "Google",
+   "kind": "Website",
+   "url": "https://ai.google.dev/gemini-api/docs",
+   "topics": [
+    "Your own AI (optional)"
+   ],
+   "status": "cited",
+   "note": "Used only if you turn on Your own AI and add your own key. How the app sends your text to Gemini."
   }
  ]
 }

@@ -21,7 +21,10 @@ function daysSinceBackup(){ const d = parseYmd(pGet("dh.lastBackup")||""); retur
 function quickItems(d){
   const {timed, untimed} = itemsFor(d||new Date());
   const all = timed.concat(untimed);
-  return {meals: all.filter(i=>i.kind==="meal"||i.id==="snack"||i.id==="treat"), supps: all.filter(i=>i.kind==="supp")};
+  /* Each supplement or routine step can be set to show here or not (Supplements & routine, "Show on"). */
+  const src = i=>{ const m = /^(supp|rt):([^:@]+)/.exec(i.id); if(!m) return null; return (m[1]==="supp" ? S.supplements : (S.routine||[])).find(x=>x.id===m[2]) || null; };
+  const shown = (i, dflt)=>{ const x = src(i); if(!x) return dflt; if(typeof showIn==="function") return showIn(x, "Quick"); return x.inQuick===undefined ? dflt : !!x.inQuick; };
+  return {meals: all.filter(i=>i.kind==="meal"||i.id==="snack"||i.id==="treat"), supps: all.filter(i=>(i.kind==="supp" && shown(i, true)) || (i.kind==="routine" && shown(i, false)))};
 }
 const MEAL_IDS = {b:"meal:b", l:"meal:l", d:"meal:d", s:"snack", e:"treat"};
 function minutesNow(){ const n = new Date(); return n.getHours()*60+n.getMinutes(); }
@@ -70,7 +73,13 @@ function phoneAfterLoad(){
   if("serviceWorker" in navigator){
     // When an update finishes installing, reload once so the new version shows right away.
     const had = !!navigator.serviceWorker.controller; let reloading = false;
-    navigator.serviceWorker.addEventListener("controllerchange", ()=>{ if(had && !reloading){ reloading = true; location.reload(); } });
+    // A new version takes over: reload, but never in the middle of something (logging a meal, typing).
+    // If you're busy, it waits until the app goes to the background.
+    const busy = ()=>{ const a = document.activeElement; return (typeof LITE!=="undefined" && LITE && LITE.eat) || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
+    const doReload = ()=>{ if(reloading) return; reloading = true; try{ if(typeof save==="function") save(); }catch(_){} location.reload(); };
+    navigator.serviceWorker.addEventListener("controllerchange", ()=>{ if(!had || reloading) return;
+      if(document.hidden || !busy()){ doReload(); return; }
+      document.addEventListener("visibilitychange", ()=>{ if(document.hidden) doReload(); }); });
     navigator.serviceWorker.register("sw.js").then(reg=>{
       document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) reg.update().catch(()=>{}); });
     }).catch(()=>{});
@@ -113,16 +122,16 @@ function qRow(it, key, lg){
 function renderQuick(){
   const d = new Date(), key = ymd(d), lg = S.log[key]||{done:{}};
   const {meals, supps} = quickItems(d);
-  const dueNow = supps.filter(i=>i.time && !lg.done[i.id] && mins(i.time) <= minutesNow()+60).length;
+  const dueNow = supps.filter(i=>i.kind==="supp" && i.time && !lg.done[i.id] && mins(i.time) <= minutesNow()+60).length;
   view.innerHTML = `<div class="stack">
     ${QUICK_FLASH?`<div class="next" role="status"><b>${esc(QUICK_FLASH)}</b></div>`:""}
     ${welcomeHtml()}
-    ${STANDALONE?whereHtml():""}
     ${PHX.waterHtml(lg)}
     <section class="panel"><h2>Meals</h2>${meals.length?`<div class="qlist">${meals.map(i=>qRow(i,key,lg)).join("")}</div>`:`<p class="muted" style="margin:0">No meals planned for today.</p>`}${typeof quickMealHtml==="function"?quickMealHtml(key):""}</section>
-    <section class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Supplements</h2>${dueNow?`<button class="btn" data-qsupps="1">Took all due now (${dueNow})</button>`:""}</div>
+    <section class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>${supps.some(i=>i.kind==="routine")?"Supplements &amp; routine":"Supplements"}</h2>${dueNow?`<button class="btn" data-qsupps="1">Took all due now (${dueNow})</button>`:""}</div>
       ${supps.length?`<div class="qlist">${supps.map(i=>qRow(i,key,lg)).join("")}</div>`:`<p class="muted" style="margin:0">No supplements on today's list.</p>`}</section>
     ${typeof prnHtml==="function"?prnHtml(key,lg):""}
+    ${typeof liteFeelHtml==="function"?liteFeelHtml(key):""}
     ${typeof liteSetWhenHtml==="function"?liteSetWhenHtml():""}
     ${backupNudge()}
     <div><button class="linkbtn" data-goto="today">See the full day</button></div>
@@ -186,7 +195,7 @@ view.addEventListener("click", e=>{
     const on = !lg.done[id]; if(on) markDone(t.dataset.day, id); else delete lg.done[id];
     if(typeof syncFromTick==="function") syncFromTick(t.dataset.day, id, on); save(); render(); return; }
   if(t.dataset.qsupps){ const key = ymd(new Date()), lg = dayLog(key);
-    const due = quickItems(new Date()).supps.filter(i=>i.time && !lg.done[i.id] && mins(i.time) <= minutesNow()+60); due.forEach(i=>markDone(key, i.id));
+    const due = quickItems(new Date()).supps.filter(i=>i.kind==="supp" && i.time && !lg.done[i.id] && mins(i.time) <= minutesNow()+60); due.forEach(i=>markDone(key, i.id));
     save(); render(); toast("Checked off "+due.length); return; }
   if(t.dataset.welcomed){ pSet("dh.welcomed","1"); render(); return; }
   if(t.dataset.copylink!==undefined){ const u = appUrl(SHORTCUTS[+t.dataset.copylink][1]);

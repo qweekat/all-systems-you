@@ -44,11 +44,24 @@ function alertNow(title, body){
 }
 /* Quick tab: what you've eaten today, and a button to log more. */
 function quickMealHtml(key){ return `${ateListHtml(key)}<div><button class="btn" data-liteeat="1">Log what I ate</button></div>`; }
-const LITE_ANCHORS = [["wake","On waking"],["b","Breakfast"],["l","Lunch"],["s","Snack"],["d","Dinner"],["bed","Bedtime"]];
+const LITE_ANCHORS = [["wake","On waking"],["b","Breakfast"],["l","Lunch"],["s","Snack"],["sunset","Sunset"],["d","Dinner"],["bed","Bedtime"]];
+/* Sunset from your location (NOAA's sun equations). With no location set, it guesses from your time zone, so it can be off by half an hour. */
+function sunsetMins(d){
+  const L = S.loc||{}, lat = L.lat!=null ? Number(L.lat) : 40, lon = L.lon!=null ? Number(L.lon) : -d.getTimezoneOffset()/4;
+  const N = Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()) - Date.UTC(d.getFullYear(),0,1))/864e5)+1, g = 2*Math.PI/365*(N-1), R = Math.PI/180;
+  const eq = 229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
+  const dec = 0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);
+  const c = Math.cos(90.833*R)/(Math.cos(lat*R)*Math.cos(dec)) - Math.tan(lat*R)*Math.tan(dec);
+  if(c<-1 || c>1) return null;
+  const ha = Math.acos(c)/R, utc = 720 - 4*(lon - ha) - eq;
+  const offset = -new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTimezoneOffset();
+  return Math.round(((utc + offset) % 1440 + 1440) % 1440);
+}
+const liteAt = (a, ev, d)=> a==="sunset" ? (()=>{ const m = sunsetMins(d); return m==null ? null : fromMins(m); })() : ev[a];
 const LITE_MEALS = [["b","Breakfast"],["l","Lunch"],["s","Snack"],["d","Dinner"]];
 const LITE_AFTER = [[-1,"1 h before"],[-0.5,"30 min before"],[0,"with it"],[0.5,"30 min after"],[1,"1 h after"],[2,"2 h after"],[3,"3 h after"]];
 /* "Before" can't wait for you to tap Eating now, so it counts down from the planned time of that meal (or bedtime) on the full app's schedule. */
-function litePlanned(a, d){ const t = a==="bed" ? parseTime((S.rhythm||{}).bed||"") : parseTime((S.times||{})[{b:"breakfast", l:"lunch", s:"snack", d:"dinner"}[a]]||""); return t ? mins(t) : null; }
+function litePlanned(a, d){ if(a==="sunset") return sunsetMins(d); const t = a==="bed" ? parseTime((S.rhythm||{}).bed||"") : parseTime((S.times||{})[{b:"breakfast", l:"lunch", s:"snack", d:"dinner"}[a]]||""); return t ? mins(t) : null; }
 const PANTRY_NAMES = Object.fromEntries((/*LITEPANTRY*/[]).map(x=>[x[0], x[1]]));
 let LITE_SET_OPEN = false;
 let LITE = {eat:null, pick:{}, other:"", meal:"", edit:-1, time:"", day:""};
@@ -63,7 +76,10 @@ function liteMealOpts(slot){
   const opts = [...(S.myMeals||[]).filter(m=>m.t===slot).map(m=>[m.id, m.n+" (yours)"]), ...recipeOptions(slot)], seen = new Set(opts.map(o=>o[0]));
   const mine = opts.filter(o=>(S.myMeals||[]).some(m=>m.id===o[0])), rest = opts.filter(o=>!mine.includes(o));
   const other = (S.myMeals||[]).filter(m=>!seen.has(m.id) && (m.items||[]).length).map(m=>[m.id, m.n+" (yours, "+((LITE_MEALS.find(x=>x[0]===m.t)||[0,"other"])[1]).toLowerCase()+")"]);
-  return [...mine, ...rest, ...other];
+  const all = [...mine, ...rest, ...other], plan = pfDayIds(new Date())[slot], i = all.findIndex(o=>o[0]===plan);
+  if(i>0) all.unshift(all.splice(i,1)[0]);
+  if(i>=0) all[0] = [all[0][0], all[0][1]+" (planned)"];
+  return all;
 }
 function ateListHtml(key, panel){
   const lg = S.log[key]||{}, ate = lg.ate||[];
@@ -88,31 +104,55 @@ function pantryList(){
   return out.sort((a,b)=>(b.have-a.have) || a.n.localeCompare(b.n));
 }
 /* Today's supplements by moment. due = minutes after midnight once its moment has happened. */
+/* Where each item shows. Unset means the usual: supplements on Lite and Quick; routine steps on Lite when they have a moment or no clock time and aren't waiting on a provider, and not on Quick. */
+function showIn(x, where){
+  const v = x["in"+where]; if(v===true || v===false) return v;
+  const rt = !(S.supplements||[]).includes(x);
+  if(where==="Quick") return !rt;
+  return !rt || (!x.pending && (!!(x.whens||[]).length || !parseTimes(x.times).length));
+}
 function liteSupps(key){
   const d = parseYmd(key), lg = S.log[key]||{}, ev = lg.ev||{}, done = lg.lite||{}, fdone = lg.done||{}, out = [];
   const {timed, untimed} = itemsFor(d), full = [...timed, ...untimed];
-  for(const s of S.supplements){
+  const rts = (S.on && S.on.routine===false) ? [] : (S.routine||[]).filter(r=>r.active && dueOn(r,d) && showIn(r,"Lite"));
+  for(const s of [...S.supplements.filter(x=>showIn(x,"Lite")), ...rts]){
+    const rt = !S.supplements.includes(s), pre = rt ? "rt:" : "supp:";
     if(!s.active || s.asNeeded || !dueOn(s,d)) continue;
     const ws = s.whens||[], h = Number(s.afterH)||0, mine = [];
-    if(!ws.length) mine.push({s, a:"", k:s.id+"@any", due:null, h:0, done:!!done[s.id+"@any"]});
-    for(const a of ws){ const at = ev[a]; let due, hh = h;
+    const kp = (rt?"rt:":"")+s.id;
+    if(!ws.length){ const n = rt ? Math.max(1,Math.min(4,parseTimes(s.times).length||Number(s.perDay)||1)) : 1; for(let j=1;j<=n;j++){ const k = kp+"@any"+(j>1?j:""); mine.push({s, rt, a:"", k, due:null, h:0, done:!!done[k]}); } }
+    for(const a of ws){ const at = liteAt(a, ev, d); let due, hh = h;
       if(h<0 && a!=="wake"){ const pl = litePlanned(a, d); due = pl!=null ? pl+Math.round(h*60) : null; if(at) due = due==null ? mins(at) : Math.min(due, mins(at)); }
       else { if(h<0) hh = 0; due = at ? mins(at)+Math.round(hh*60) : null; }
-      mine.push({s, a, k:s.id+"@"+a, due, h:hh, done:!!done[s.id+"@"+a]}); }
+      mine.push({s, rt, a, k:kp+"@"+a, due, h:hh, done:!!done[kp+"@"+a]}); }
     /* Ticks on the full checklist count too: each one covers one more of today's doses, earliest first. */
-    const fi = full.filter(i=>i.id==="supp:"+s.id || i.id.startsWith("supp:"+s.id+":")), fd = fi.filter(i=>fdone[i.id]).length;
+    const fi = full.filter(i=>i.id===pre+s.id || i.id.startsWith(pre+s.id+":")), fd = fi.filter(i=>fdone[i.id]).length;
     let extra = (fi.length && fd===fi.length) ? mine.length : fd - mine.filter(x=>x.done).length;
     for(const x of mine) if(extra>0 && !x.done){ x.done = true; x.viaFull = true; extra--; }
     out.push(...mine);
   }
   return out;
 }
-function liteWhy(x){ return x.a ? (x.h ? (LITE_AFTER.find(v=>v[0]===x.h)||[0,Math.abs(x.h)+(x.h<0?" h before":" h after")])[1]+" "+liteName(x.a).toLowerCase()+(x.h<0&&x.due!=null?" (around "+niceTime(fromMins(x.due))+")":"") : (x.a==="wake"||x.a==="bed" ? liteName(x.a).toLowerCase() : "with "+liteName(x.a).toLowerCase())) : "any time today"; }
+/* The routine steps on Today that aren't on Lite (and their catch-ups), folded to one line. Ticks match Today. */
+let LITE_REST_OPEN = false;
+document.addEventListener("toggle", e=>{ const d = e.target; if(d && d.dataset && d.dataset.literest) LITE_REST_OPEN = d.open; }, true);
+function liteRestHtml(key){
+  if(typeof qRow!=="function") return "";
+  const {timed, untimed} = itemsFor(parseYmd(key)), lg = {done:(S.log[key]||{}).done||{}};
+  const rest = [...timed, ...untimed].filter(i=>{ if(i.kind!=="routine" || i.skip) return false;
+    const rid = i.routineId || ((/^rt:([^:]+)/.exec(i.id)||[])[1]), r = (S.routine||[]).find(x=>x.id===rid);
+    return r && !showIn(r,"Lite"); });
+  if(!rest.length) return "";
+  const left = rest.filter(i=>!lg.done[i.id]).length;
+  return `<details class="panel" data-literest="1" ${LITE_REST_OPEN?"open":""}><summary><b>Rest of today's routine</b> <small class="muted">${left?left+" left":"all done"}</small></summary><div class="qlist" style="margin-top:8px">${rest.map(i=>qRow(i,key,lg)).join("")}</div></details>`;
+}
+function liteWhy(x){ return x.a ? (x.h ? (LITE_AFTER.find(v=>v[0]===x.h)||[0,Math.abs(x.h)+(x.h<0?" h before":" h after")])[1]+" "+liteName(x.a).toLowerCase()+(x.h<0&&x.due!=null?" (around "+niceTime(fromMins(x.due))+")":"") : (x.a==="wake"||x.a==="bed" ? liteName(x.a).toLowerCase() : x.a==="sunset" ? "at sunset" : "with "+liteName(x.a).toLowerCase())) : "any time today"; }
 function liteIn(m){ const n = Math.max(0, m - liteNowM()), h = Math.floor(n/60); return "in "+(h?h+" h ":"")+(n%60)+" min"; }
 /* Also tick it off on the full checklist, so both views agree. */
 function liteMarkFull(key, sid){
   const lg = dayLog(key), {timed, untimed} = itemsFor(parseYmd(key));
-  const it = [...timed, ...untimed].find(i=>(i.id==="supp:"+sid || i.id.startsWith("supp:"+sid+":")) && !lg.done[i.id]);
+  const pre = sid.startsWith("rt:") ? "" : "supp:";
+  const it = [...timed, ...untimed].find(i=>(i.id===pre+sid || i.id.startsWith(pre+sid+":")) && !lg.done[i.id]);
   if(it) lg.done[it.id] = true;
 }
 function liteKitchen(key, on){
@@ -120,24 +160,27 @@ function liteKitchen(key, on){
   for(const i of [...timed, ...untimed]) if(i.id==="fastclose" || i.id.startsWith("rt:fast")){ if(on) lg.done[i.id] = true; else delete lg.done[i.id]; }
 }
 function liteRow(x, key, btn){
-  return `<div class="lrow"><div><b>${esc(x.s.name)}</b>${suppDose(x.s,new Date())?` <small class="muted">${esc(suppDose(x.s,new Date()))}</small>`:""}<br><small class="muted">${esc(liteWhy(x))}${x.due!=null&&x.due>liteNowM()?" · "+liteIn(x.due):""}</small></div>${btn?`<button class="btn" data-litedone="${esc(x.k)}" data-sid="${esc(x.s.id)}" data-day="${key}">Done</button>`:""}</div>`;
+  return `<div class="lrow"><div><b>${esc(x.s.name)}</b>${suppDose(x.s,new Date())?` <small class="muted">${esc(suppDose(x.s,new Date()))}</small>`:""}<br><small class="muted">${esc(liteWhy(x))}${x.due!=null&&x.due>liteNowM()?" · "+liteIn(x.due):""}</small></div>${btn?`<button class="btn" data-litedone="${esc(x.k)}" data-sid="${x.rt?"rt:":""}${esc(x.s.id)}" data-day="${key}">Done</button>`:""}</div>`;
 }
 /* The same "when" settings on Lite, Today and Quick. Full edits and removing live on Supplements & routine. */
 const LITE_ROW_OPEN = new Set();
 function liteWhenSummary(s){ const ws = s.whens||[]; if(!ws.length) return "not set (any time)"; const h = Number(s.afterH)||0;
   return ws.map(a=>liteName(a)).join(", ") + (h ? " · "+((LITE_AFTER.find(v=>v[0]===h)||[0,""])[1]) : ""); }
 document.addEventListener("toggle", e=>{ const d = e.target; if(d && d.dataset && d.dataset.sw){ if(d.open) LITE_ROW_OPEN.add(d.dataset.sw); else LITE_ROW_OPEN.delete(d.dataset.sw); } }, true);
-function liteSumRefresh(sid){ const s = S.supplements.find(x=>x.id===sid), el = document.querySelector(`[data-swsum="${CSS.escape(sid)}"]`); if(s && el) el.textContent = liteWhenSummary(s); }
+function liteSumRefresh(sid){ const s = S.supplements.find(x=>x.id===sid) || (S.routine||[]).find(x=>x.id===sid), el = document.querySelector(`[data-swsum="${CSS.escape(sid)}"]`); if(s && el) el.textContent = liteWhenSummary(s); }
+function liteFeelHtml(key){ return S.checkin ? checkinPanel(key, S.log[key]||{done:{}}) : ""; }
 function liteSetWhenHtml(){
-  return `<details class="panel" ${LITE_SET_OPEN?"open":""}><summary><b>Set when you take each one</b></summary>
-      <small class="muted">Pick the moments for each supplement. "After" waits that long after you tap the moment, for things like psyllium. "Before" a meal or bedtime counts down from the time planned for it in the full app, and moves up if you eat early.</small>
-      ${S.supplements.filter(s=>s.active&&!s.asNeeded).map(s=>`<details data-sw="${esc(s.id)}" ${LITE_ROW_OPEN.has(s.id)?"open":""} style="border-top:1px solid var(--line,#ddd);padding-top:8px"><summary><b>${esc(s.name)}</b> <small class="muted" data-swsum="${esc(s.id)}">${esc(liteWhenSummary(s))}</small></summary><div class="stack" style="gap:4px;margin-top:6px">
+  return `<details class="panel" ${LITE_SET_OPEN?"open":""}><summary><b>Set when you do each one</b></summary>
+      <small class="muted">Pick the moments for each supplement or routine step, like a walk on waking and at sunset. Routine steps with no moment and no clock time show under Today, whenever it happens. "After" waits that long after you tap the moment, for things like psyllium. "Before" a meal or bedtime counts down from the time planned for it in the full app, and moves up if you eat early.</small>
+      <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><small class="muted">Sunset today: about ${(()=>{ const m = sunsetMins(new Date()); return m==null?"not known":niceTime(fromMins(m)); })()}${S.loc&&S.loc.lat!=null?" (from your location)":" (a guess from your time zone)"}.</small> <button class="linkbtn" data-liteloc="1">${S.loc&&S.loc.lat!=null?"Update my location":"Use my location"}</button></div>
+      ${[...S.supplements.filter(s=>s.active&&!s.asNeeded), ...(S.routine||[]).filter(r=>r.active)].map(s=>`<details data-sw="${esc(s.id)}" ${LITE_ROW_OPEN.has(s.id)?"open":""} style="border-top:1px solid var(--line,#ddd);padding-top:8px"><summary><b>${esc(s.name)}</b> <small class="muted" data-swsum="${esc(s.id)}">${esc(liteWhenSummary(s))}</small></summary><div class="stack" style="gap:4px;margin-top:6px">
         <div class="chips" style="gap:4px 12px">${LITE_ANCHORS.map(([a,n])=>`<label class="inline" style="font-weight:400"><input type="checkbox" data-litewhen="${esc(s.id)}:${a}" ${(s.whens||[]).includes(a)?"checked":""}> ${n}</label>`).join("")}</div>
         <label class="inline" style="font-weight:400">Take it <select data-liteafter="${esc(s.id)}">${LITE_AFTER.map(([v,n])=>`<option value="${v}" ${(Number(s.afterH)||0)===v?"selected":""}>${n}</option>`).join("")}</select></label></div></details>`).join("")}
-      <div class="stack" style="gap:6px;border-top:1px solid var(--line,#ddd);padding-top:8px"><b>Add a supplement or powder</b>
+      <div class="stack" style="gap:6px;border-top:1px solid var(--line,#ddd);padding-top:8px"><b>Add a supplement, powder or routine step</b>
         <small class="muted">For something you take every day, like a fiber powder with lunch. Add it here, then tick when you take it.</small>
         <label>Name<input type="text" id="lite-sname" placeholder="e.g. Fiber powder"></label>
         <label>How much<input type="text" id="lite-sdose" placeholder="e.g. 1 scoop in water"></label>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="lite-srt"> It's a routine step, like a walk (not something you take)</label>
         <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="lite-sprn"> Only as needed (no reminders, log it with Took it)</label>
         <label class="inline" style="font-weight:400">Most a day, if there's a limit <input type="number" id="lite-smax" min="0" max="12" style="width:5em" placeholder="none"></label>
         <div><button class="btn" data-liteaddsupp="1">Add it</button></div></div>
@@ -147,7 +190,7 @@ function liteSetWhenHtml(){
 function renderLite(){
   const key = ymd(new Date()), lg = S.log[key]||{done:{}}, ev = lg.ev||{}, now = liteNowM();
   const all = liteSupps(key), open = all.filter(x=>!x.done);
-  const dueNow = open.filter(x=>x.due!=null && x.due<=now), soon = open.filter(x=>x.due!=null && x.due>now).sort((a,b)=>a.due-b.due), unset = open.filter(x=>!x.a);
+  const dueNow = open.filter(x=>x.due!=null && x.due<=now), soon = open.filter(x=>x.due!=null && x.due>now).sort((a,b)=>a.due-b.due), unset = open.filter(x=>!x.a && !x.rt), rtAny = open.filter(x=>!x.a && x.rt);
   const oz = waterOz(lg), goal = Number(waterGoalNow())||64;
   if(LITE.eat){
     const plist = pantryList(), picked = LITE.pick;
@@ -170,7 +213,7 @@ function renderLite(){
       </section></div>`;
     return;
   }
-  const evLine = [...LITE_ANCHORS, ["closed","Kitchen closed"]].filter(([a])=>ev[a]).map(([a,n])=>`<span class="chip">${esc(n)} ${niceTime(ev[a])} <button class="linkbtn" data-liteunev="${a}" aria-label="Clear ${esc(n)}">×</button></span>`).join(" ");
+  const evLine = [...LITE_ANCHORS, ["closed","Kitchen closed"]].filter(([a])=>ev[a]).map(([a,n])=>`<span class="chip">${esc(n)} <input type="time" class="evtime" data-liteevtime="${a}" value="${esc(ev[a])}" aria-label="${esc(n)} time, tap to change"> <button class="linkbtn" data-liteunev="${a}" aria-label="Undo ${esc(n)}" style="margin-left:6px;font-size:1.5rem;line-height:1;font-weight:700;min-width:32px;min-height:32px;padding:0 4px;text-decoration:none">×</button></span>`).join(" ");
   view.innerHTML = `<div class="stack lite">
     <section class="panel"><div class="lbig">
       ${ev.wake?"":`<button class="btn" data-liteev="wake">I'm up</button>`}
@@ -178,15 +221,19 @@ function renderLite(){
       ${ev.closed?"":`<button class="btn ghost" data-liteclosed="1">Done eating for today</button>`}
       ${ev.bed?"":`<button class="btn ghost" data-liteev="bed">Going to bed</button>`}
     </div>${evLine?`<div class="chips" style="gap:6px;margin-top:8px">${evLine}</div>`:""}</section>
+    ${typeof backupNudge==="function"?backupNudge():""}
     <section class="panel"><h2>${dueNow.length?"Take now":"Nothing due right now"}</h2>
       ${dueNow.map(x=>liteRow(x,key,true)).join("")}
       ${soon.length?`<h3 style="margin:8px 0 0">Coming up</h3>${soon.map(x=>liteRow(x,key,false)).join("")}`:""}
       ${!dueNow.length&&!soon.length?`<small class="muted">Tap I'm up or Eating now, and what goes with it shows here.</small>`:""}
     </section>
-    <section class="panel"><div class="lrow"><div><b>Water</b><br><small class="muted">${esc(Math.round(oz))} of ${esc(goal)} oz</small></div><button class="btn" data-wadd="8">+8 oz</button></div></section>
+    ${waterPanel(lg, waterGoalNow())}
+    ${liteFeelHtml(key)}
     ${prnHtml(key, lg)}
     ${ateListHtml(key, true)}
+    ${rtAny.length?`<section class="panel"><h2>Today, whenever it happens</h2>${rtAny.map(x=>liteRow(x,key,true)).join("")}</section>`:""}
     ${unset.length?`<details class="panel"><summary><b>Any time today (${unset.length})</b></summary>${unset.map(x=>liteRow(x,key,true)).join("")}</details>`:""}
+    ${liteRestHtml(key)}
     ${liteSetWhenHtml()}
     <details class="panel"><summary><b>Alerts while the app is open</b></summary>
       <label class="inline" style="font-weight:400"><input type="checkbox" data-alert="alertsOn" ${S.alertsOn===false?"":"checked"}> Show a banner when something comes due</label>
@@ -195,7 +242,6 @@ function renderLite(){
       <small class="muted">This only works while the app is open on screen. iPhone doesn't let web apps buzz, and the chime follows your ringer switch. If you allow notifications, iPhone also shows one at the top.</small>
     </details>
     ${typeof openOnHtml==="function"?`<div>${openOnHtml("lite")}</div>`:""}
-    <div class="chips" style="gap:8px;justify-content:center"><a class="btn ghost" href="pantry.html">Pantry</a></div>
   </div>`;
 }
 function liteAddFood(){
@@ -207,9 +253,12 @@ function liteAddFood(){
 }
 function liteClick(t){
   const key = LITE.day || (t.dataset && t.dataset.day) || ymd(new Date());
-  if(t.dataset.liteev){ const lg = dayLog(key); (lg.ev=lg.ev||{})[t.dataset.liteev] = fromMins(liteNowM()); save(); render(); toast(t.dataset.liteev==="wake"?"Good morning":"Good night"); return true; }
+  if(t.dataset.liteev){ const lg = dayLog(key); (lg.ev=lg.ev||{})[t.dataset.liteev] = fromMins(liteNowM()); save(); render(); toast((t.dataset.liteev==="wake"?"Good morning":"Good night")+". Wrong time? Tap the time under the buttons to change it, or × to undo."); return true; }
   if(t.dataset.liteclosed){ const lg = dayLog(key); (lg.ev=lg.ev||{}).closed = fromMins(liteNowM()); liteKitchen(key, true); save(); render(); toast("Kitchen closed. Ticked in the full app too."); return true; }
   if(t.dataset.liteunev){ const lg = dayLog(key); if(lg.ev) delete lg.ev[t.dataset.liteunev]; if(t.dataset.liteunev==="closed") liteKitchen(key, false); if(QM_DONE[t.dataset.liteunev] && !(lg.ate||[]).some(a=>a.m===t.dataset.liteunev)) delete lg.done[QM_DONE[t.dataset.liteunev]]; save(); render(); return true; }
+  if(t.dataset.liteloc){ if(!navigator.geolocation){ toast("This phone can't share its location"); return true; }
+    navigator.geolocation.getCurrentPosition(pos=>{ S.loc = {lat:Math.round(pos.coords.latitude*100)/100, lon:Math.round(pos.coords.longitude*100)/100}; LITE_SET_OPEN = true; save(); render(); LITE_SET_OPEN = false; toast("Sunset is now set for where you are"); },
+      ()=>toast("Couldn't get your location. Sunset stays a guess."), {timeout:15000, maximumAge:864e5}); return true; }
   if(t.dataset.liteeat){ const ev = (S.log[key]||{}).ev||{}; LITE = {eat:(LITE_MEALS.find(([m])=>!ev[m])||["s"])[0], pick:{}, other:"", meal:"", edit:-1, time:"", day:(key===ymd(new Date())?"":key)}; render(); window.scrollTo(0,0); return true; }
   if(t.dataset.liteslot){ LITE.eat = t.dataset.liteslot; if(LITE.meal && LITE.edit<0){ LITE.meal = ""; LITE.pick = {}; } LITE.other = (document.getElementById("lite-other")||{}).value||""; render(); return true; }
   const pk = t.closest && t.closest("[data-litepick]");
@@ -229,6 +278,8 @@ function liteClick(t){
   if(t.dataset.alerttest){ alertNow("Test alert", "This is how a due item looks"); return true; }
   if(t.dataset.liteaddsupp){ const g = id=>((document.getElementById(id)||{}).value||"").trim(), name = g("lite-sname");
     if(!name){ toast("Type a name first"); return true; }
+    if((document.getElementById("lite-srt")||{}).checked){ const id = "r"+Date.now(); (S.routine=S.routine||[]).push({id, name, how:g("lite-sdose"), times:"", days:[], active:true, pending:false, notes:"", where:"home", whens:[]});
+      LITE_ROW_OPEN.add(id); LITE_SET_OPEN = true; save(); render(); LITE_SET_OPEN = false; const el = document.querySelector(`[data-sw="${CSS.escape(id)}"]`); if(el) el.scrollIntoView({block:"center"}); toast("Added. Tick when you do it, like On waking or Sunset."); return true; }
     const prn = !!(document.getElementById("lite-sprn")||{}).checked, mx = Number(g("lite-smax"))||0;
     S.supplements.push(Object.assign({id:"s"+Date.now(), name, dose:g("lite-sdose"), times:"", how:"", binder:false, active:true, pending:false, notes:"", where:"home", whens:[]}, prn?{asNeeded:true, maxPerDay:mx||""}:{}));
     if(prn){ save(); render(); toast("Added. Tap Took it under As needed when you take it."); return true; }
@@ -263,11 +314,12 @@ function liteClick(t){
   return false;
 }
 function liteChange(t){
+  if(t.dataset.liteevtime){ const a = t.dataset.liteevtime, key = LITE.day || ymd(new Date()), lg = dayLog(key); if(!t.value) return true; (lg.ev=lg.ev||{})[a] = t.value; save(); render(); toast("Changed to "+niceTime(t.value)); return true; }
   if(t.dataset.alert){ S[t.dataset.alert] = t.checked; save(); return true; }
   if(t.dataset.liteq){ const v = Number(t.value); if(v>0) LITE.pick[t.dataset.liteq] = v; LITE.other = (document.getElementById("lite-other")||{}).value||""; render(); return true; }
-  if(t.dataset.litewhen){ const [sid,a] = t.dataset.litewhen.split(":"), s = S.supplements.find(x=>x.id===sid); if(!s) return true;
+  if(t.dataset.litewhen){ const [sid,a] = t.dataset.litewhen.split(":"), s = S.supplements.find(x=>x.id===sid) || (S.routine||[]).find(x=>x.id===sid); if(!s) return true;
     s.whens = (s.whens||[]).filter(x=>x!==a); if(t.checked) s.whens.push(a); s.whens.sort((x,y)=>LITE_ANCHORS.findIndex(v=>v[0]===x)-LITE_ANCHORS.findIndex(v=>v[0]===y)); save(); liteSumRefresh(sid); return true; }
-  if(t.dataset.liteafter){ const s = S.supplements.find(x=>x.id===t.dataset.liteafter); if(s){ s.afterH = Number(t.value)||0; save(); liteSumRefresh(s.id); } return true; }
+  if(t.dataset.liteafter){ const s = S.supplements.find(x=>x.id===t.dataset.liteafter) || (S.routine||[]).find(x=>x.id===t.dataset.liteafter); if(s){ s.afterH = Number(t.value)||0; save(); liteSumRefresh(s.id); } return true; }
   return false;
 }
 view.addEventListener("keydown", e=>{ if(e.target.id==="lite-other" && e.key==="Enter"){ e.preventDefault(); if(liteAddFood()){ render(); const o = document.getElementById("lite-other"); if(o) o.focus(); } } });

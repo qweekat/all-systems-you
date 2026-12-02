@@ -39,6 +39,7 @@ a{color:var(--juniper);font-weight:700}
 [hidden]{display:none !important}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{font-size:.85rem;padding:2px 10px;border-radius:999px;background:var(--juniper-soft);color:var(--juniper);font-weight:700}
+.chip .evtime{font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px dashed currentColor;border-radius:0;padding:0 2px;width:auto;min-width:0;min-height:0;height:auto;box-shadow:none;display:inline-block}
 .dgrow{border-top:1px solid var(--line,#ddd);padding:10px 0}.dgrow:first-child{border-top:0}.dgrow>summary{display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none}.dgrow>summary::-webkit-details-marker{display:none}.dgrow .dgmore{margin-left:auto;font-size:.85rem}.dgrow>summary input{flex-shrink:0}
 .chip.pending{background:var(--warn-soft);color:var(--warn)}
 .chip.dusk{background:var(--dusk-soft);color:var(--dusk)}
@@ -68,6 +69,10 @@ input[type="text"],input[type="time"],input[type="date"],input[type="number"],se
 textarea{min-height:80px;resize:vertical}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .supp{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px}
+.foldbox{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.foldbox>summary{cursor:pointer;list-style-position:outside;margin-left:16px}
+.foldbox>.supp{border:0;padding:10px 0 0}
+.foldbox+.foldbox{margin-top:8px}
 .supp .row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 .supp .row label.inline{display:flex;gap:6px;align-items:center;font-weight:400}
 .dayedit{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px}
@@ -124,7 +129,7 @@ table.rep{width:100%;border-collapse:collapse;font-size:.92rem}table.rep th,tabl
 .su-more summary{cursor:pointer;font-weight:700;color:var(--juniper)}.su-more[open]{display:grid;gap:10px}
 .su-nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.su-nav .btn{min-height:48px;padding:10px 20px}
 @media (prefers-reduced-motion:no-preference){.glass{transition:background .15s}}
-.lrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}.lbig{display:grid;gap:10px}.lbig .btn{font-size:1.15rem;padding:14px}.lpick{text-align:left;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px;background:none;font:inherit;color:inherit}.lpick.on{border-color:var(--juniper,#2f6b57);background:var(--juniper-soft,#e6f0ec)}
+.lite .sips,.lite .wbtns{gap:6px}.lite .sip,.lite .wbtns .btn{padding:5px 12px;min-height:34px;font-size:.95rem}.lite .wbar{height:8px}.lite .wtotal{font-size:1.05rem}.lite section.panel h2+span{font-size:.95rem}.lrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}.lbig{display:grid;gap:10px}.lbig .btn{font-size:1.15rem;padding:14px}.lpick{text-align:left;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px;background:none;font:inherit;color:inherit}.lpick.on{border-color:var(--juniper,#2f6b57);background:var(--juniper-soft,#e6f0ec)}
 </style>
 
 <div class="wrap">
@@ -185,6 +190,121 @@ function recipeOptions(slot){
   return all;
 }
 
+/* Pantry-first plan : Today's and Tomorrow's lunch and dinner come from what's in the pantry, so a short
+   grocery list can steer the store trip. The Pantry page writes what each meal still needs to "pantryplanner.ready". */
+const pantryUrl = ()=> "pantry.html";
+const pfOv = d=> typeof dayOver==="function" ? pfOv(d) : {};
+function pfDayIds(d){ return Object.assign({}, ((S.week[d.getDay()]||{}).ids)||{}, pfIds(d)); }
+const PF_SLOTS = [["l","Lunch","lunch"],["d","Dinner","dinner"]];
+function pfOn(){ return S.pantryFirst !== false; }
+function pfSig(t){ let h = 5381; for(let i=0;i<t.length;i++) h = ((h<<5)+h+t.charCodeAt(i))|0; return String(h); }
+function pfCache(){ try{ const c = JSON.parse(localStorage.getItem("pantryplanner.ready")||"null"); return c && c.r ? c : null; }catch(_){ return null; } }
+function pfNeed(id){ const c = pfCache(); return c && id ? c.r[id] || null : null; }
+function pfOpts(k){
+  const c = pfCache(); if(!c) return [];
+  const t = (PF_SLOTS.find(x=>x[0]===k)||[])[2];
+  return Object.entries(c.r).filter(([,r])=>r.t===t && !r.off).map(([id,r])=>({id, ...r}));
+}
+function pfScore(o, k, d, used){
+  const wk = (((S.week[d.getDay()]||{}).ids)||{})[k];
+  let h = 0; const s = ymd(d)+o.id; for(let i=0;i<s.length;i++) h = (h*31+s.charCodeAt(i))%997;
+  return {whole: o.buy.length*10 + o.cook.length*3 + (used.has(o.id)?4:0) - (o.id===wk?1:0), tie: h/1000};
+}
+/* Fills in any open slot, and re-picks an automatic one only if a clearly better meal is now ready. Your swaps stay. */
+function pfEnsure(){
+  if(!pfOn() || !pfCache()) return false;
+  const A = S.autoPlan = S.autoPlan||{}; let changed = false;
+  const cut = ymd(addDays(new Date(),-14)); for(const k of Object.keys(A)) if(k<cut){ delete A[k]; changed = true; }
+  const used = new Set();
+  for(const off of [0,1]){
+    const d = addDays(new Date(), off), key = ymd(d), ov = pfOv(d), lg = S.log[key]||{};
+    for(const [k] of PF_SLOTS){
+      if((ov.ids && k in ov.ids) || (ov.text && ov.text[k])) continue;
+      const opts = pfOpts(k); if(!opts.length) continue;
+      const day = A[key] = A[key]||{}, cur = day[k];
+      const sc = o=>pfScore(o,k,d,used), best = opts.slice().sort((a,b)=>{ const x=sc(a), y=sc(b); return x.whole-y.whole || x.tie-y.tie; })[0];
+      const curO = cur && opts.find(o=>o.id===cur.id);
+      const keep = cur && (cur.mine || (lg.done||{})["meal:"+k] || (curO && sc(curO).whole <= sc(best).whole));
+      if(!keep){ day[k] = {id:best.id}; changed = true; }
+      used.add(day[k].id);
+    }
+  }
+  return changed;
+}
+function pfIds(d){
+  if(!pfOn()) return {};
+  const a = (S.autoPlan||{})[ymd(d)]; if(!a) return {};
+  return Object.fromEntries(Object.entries(a).filter(([,v])=>v&&v.id).map(([k,v])=>[k,v.id]));
+}
+function pfNote(id){
+  const r = pfNeed(id); if(!r) return "";
+  if(r.buy.length) return "Need: "+r.buy.join(", ")+".";
+  if(r.cook.length) return "Cook first: "+r.cook.join(", ")+".";
+  return "You have everything for this.";
+}
+/* Refreshes the readiness list by opening the Pantry page out of sight, when the pantry or your food rules changed. */
+let PF_REFRESHED = "";
+function pfRefresh(){
+  if(!pfOn()) return;
+  let raw = ""; try{ raw = localStorage.getItem("pantryplanner.v1")||""; }catch(_){}
+  const sig = pfSig(raw+"|"+JSON.stringify(S.rules||null)), c = pfCache();
+  if((c && c.sig===sig) || PF_REFRESHED===sig) return;
+  PF_REFRESHED = sig;
+  const f = document.createElement("iframe"); f.style.display = "none"; f.setAttribute("aria-hidden","true"); f.tabIndex = -1;
+  f.src = pantryUrl() + "?ready=1";
+  f.onload = ()=>setTimeout(()=>{ f.remove(); if(pfEnsure()) save();
+    const a = document.activeElement; if((TAB==="today"||TAB==="tomorrow"||TAB==="lite") && !LITE.eat && !(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName))) render(); }, 400);
+  document.body.appendChild(f);
+}
+function pfList(){
+  const out = [];
+  for(const off of [0,1]){ const d = addDays(new Date(), off), ids = pfDayIds(d);
+    for(const [k,l] of PF_SLOTS){ const r = pfNeed(ids[k]); if(r && r.buy.length) out.push({id:ids[k], day:ymd(d), k, r}); } }
+  return out;
+}
+function pfPanelHtml(){
+  if(!pfOn()) return "";
+  const c = pfCache();
+  if(!c) return `<section class="panel"><h2>Meals from your pantry</h2><p class="muted" style="margin:0">Getting your pantry ready… If this stays, open <a href="${pantryUrl()}">Pantry</a> once and tick what you have.</p></section>`;
+  const tag = r=> !r ? "" : r.buy.length ? "need "+r.buy.join(", ") : r.cook.length ? "cook "+r.cook.join(", ")+" first" : "ready";
+  let rows = "";
+  for(const off of [0,1]){
+    const d = addDays(new Date(), off), key = ymd(d), ids = pfDayIds(d), ov = pfOv(d), A = (S.autoPlan||{})[key]||{};
+    rows += `<b style="margin-top:6px">${off?"Tomorrow":"Today"}</b>`;
+    for(const [k,l] of PF_SLOTS){
+      if((ov.ids && k in ov.ids) || (ov.text && ov.text[k])){ const r = recipe(ov.ids&&ov.ids[k]); rows += `<div class="lrow"><div>${l}: ${esc(r?r.n:(ov.text&&ov.text[k]||"").trim()||"skipped")}<br><small class="muted">You changed this for just that day.</small></div></div>`; continue; }
+      const opts = pfOpts(k).sort((a,b)=>a.buy.length-b.buy.length || a.cook.length-b.cook.length || a.n.localeCompare(b.n));
+      const cur = ids[k], r = pfNeed(cur);
+      rows += `<label class="stack" style="gap:2px">${l}<select data-pfswap="${k}" data-day="${key}">${opts.map(o=>`<option value="${esc(o.id)}" ${o.id===cur?"selected":""}>${esc(o.n)} · ${esc(tag(o))}</option>`).join("")}${A[k]&&A[k].mine?`<option value="">Let the app pick</option>`:""}</select>
+        <small class="${r&&r.buy.length?"":"muted"}">${esc(r ? (r.buy.length ? "Need: "+r.buy.join(", ") : r.cook.length ? "Cook first: "+r.cook.join(", ") : "You have everything") : "")}</small></label>`;
+    }
+  }
+  const need = pfList(), names = [...new Set(need.flatMap(x=>x.r.buy))];
+  let pp = null; try{ pp = JSON.parse(localStorage.getItem("pantryplanner.v1")||"null"); }catch(_){}
+  const listed = pp && pp.fromToday && JSON.stringify(pp.fromToday)===JSON.stringify(pfPlanCounts(need));
+  return `<section class="panel" id="pfBox"><h2>Meals from your pantry</h2>
+    <small class="muted">Picked from what you have. Change one to see what each needs.</small>
+    <div class="stack" style="gap:8px">${rows}</div>
+    ${names.length ? `<p style="margin:0"><b>To buy:</b> ${esc(names.join(", "))}</p>
+      ${listed ? `<p style="margin:0">On your grocery list. <a href="${pantryUrl()}#grocery">Open grocery list</a></p>` : `<button class="btn" data-pfgrocery="1">Add what's missing to my grocery list</button>`}`
+      : `<p style="margin:0"><b>Nothing to buy</b> for these meals.</p>`}
+    <small class="muted">At the store, stick to this list. In <a href="${pantryUrl()}#grocery">Grocery mode</a>, tap each thing as it goes in the cart and it's added to your pantry.</small>
+  </section>`;
+}
+function pfPlanCounts(need){ const o = {}; for(const x of need) o[x.id] = (o[x.id]||0)+1; return o; }
+/* Puts these meals on the Pantry page's shopping list. Only what this button added before gets replaced. */
+async function pfToGrocery(){
+  const need = pfList(), add = pfPlanCounts(need);
+  let p = {}; try{ p = JSON.parse(localStorage.getItem("pantryplanner.v1")||"{}")||{}; }catch(_){}
+  p.plan = p.plan||{};
+  for(const [id,n] of Object.entries(p.fromToday||{})){ p.plan[id] = (p.plan[id]||0)-n; if(p.plan[id]<=0) delete p.plan[id]; }
+  for(const [id,n] of Object.entries(add)) p.plan[id] = (p.plan[id]||0)+n;
+  p.fromToday = add;
+  const v = JSON.stringify(p);
+  try{ localStorage.setItem("pantryplanner.v1", v); }catch(_){}
+  if(typeof SERVER!=="undefined" && SERVER) try{ await fetch("/api/kv/pantryplanner.v1",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({value:v})}); }catch(_){}
+}
+
 /* Extra supplements added on a version upgrade. None in the shared app. */
 function extraSupps(){ return []; }
 /* Health routine beyond food. Starts with a few made-up examples, switched off. Days: empty means every day. */
@@ -214,7 +334,7 @@ function defaultRules(){
     extra:[], ok:[], packs:["medicines"], breaks:[]};
 }
 /* Starter food lists live in the meal checker (STARTER_PACKS). Drafts until a clinician reviews them. */
-const PACKS = [["blood_sugar","Blood sugar","Sweets, sweet drinks, fast starches"],["low_mold","Low-mold","Aged cheese, vinegar, fermented and mold-prone foods"],["gluten_free","Gluten-free","Wheat, barley, rye and hidden wheat"],["low_arginine","Low-arginine for cold sores / HSV","Nuts, seeds, beans, soy, chocolate"],["medicines","Medicine and food warnings","Grapefruit, vitamin K greens, licorice, tyramine"]];
+const PACKS = [["blood_sugar","Blood sugar","Sweets, sweet drinks, fast starches"],["low_mold","Low-mold, Tier 1","Mushrooms, yeast, bread and baked goods, sweets, corn, potatoes, vinegar, aged cheese, peanuts, dried fruit, alcohol"],["mold_tier2","Low-mold, Tier 2 (stricter)","Adds all fruit, starchy vegetables, all grains, fermented foods, shelled nuts, condiments, soured milk"],["gluten_free","Gluten-free","Wheat, barley, rye and hidden wheat"],["low_arginine","Low-arginine for cold sores / HSV","Nuts, seeds, beans, soy, chocolate"],["medicines","Medicine and food warnings","Grapefruit, vitamin K greens, licorice, tyramine"]];
 /* ---------- Food breaks ----------
    A break is a short-term avoid list with an end date: a starter list, a food group, or any food you type.
    The meal checker and pantry read rules.breaks too. Planned meals that clash can be swapped, and come back when the break ends. */
@@ -656,13 +776,13 @@ function itemsFor(d, plain){
     if(!ts.length){ const n=Math.max(1,Math.min(4,Number(s.perDay)||1)); for(let k=1;k<=n;k++) add({id:"supp:"+s.id+(n>1?":n"+k:""), time:null, kind:"supp", title:s.name+(n>1?" ("+k+" of "+n+")":""), detail, pending:s.pending}); continue; }
     ts.forEach(t=>add({id:"supp:"+s.id+":"+t, time:t, kind:"supp", title:s.name, detail, pending:s.pending, suppId:s.id, binder:!!s.binder, where:"home"}));
   }
-  const wk = S.week[dow]||{ids:{}}, ids = wk.ids||{};
+  const wk = S.week[dow]||{ids:{}}, ids = Object.assign({}, wk.ids||{}, pfIds(d));
   const r = k=>recipe(ids[k]);
   if(S.on.meals){
     const b=r("b"), l=r("l"), dn=r("d");
     if(b) add({id:"meal:b", time:parseTime(T.breakfast), kind:"meal", title:"Breakfast: "+b.n, detail:b.d});
-    if(l) add({id:"meal:l", time:parseTime(T.lunch), kind:"meal", title:"Lunch: "+l.n, detail:l.d});
-    if(dn) add({id:"meal:d", time:parseTime(T.dinner), kind:"meal", title:"Dinner: "+dn.n, detail:[dn.you?"You add: "+dn.you+".":"", dn.others?"Others add: "+dn.others+".":"", householdNote(dn.n+" "+(dn.d||"")), wk.note||""].filter(Boolean).join(" ")});
+    if(l) add({id:"meal:l", time:parseTime(T.lunch), kind:"meal", title:"Lunch: "+l.n, detail:[ymd(d)>=ymd(new Date())?pfNote(ids.l):"", l.d].filter(Boolean).join(" ")});
+    if(dn) add({id:"meal:d", time:parseTime(T.dinner), kind:"meal", title:"Dinner: "+dn.n, detail:[ymd(d)>=ymd(new Date())?pfNote(ids.d):"", dn.you?"You add: "+dn.you+".":"", dn.others?"Others add: "+dn.others+".":"", householdNote(dn.n+" "+(dn.d||"")), wk.note||""].filter(Boolean).join(" ")});
   }
   if(S.on.snack && r("s")) add({id:"snack", time:parseTime(T.snack), kind:"habit", title:"Snack: "+r("s").n, detail:r("s").d});
   const RH = S.rhythm||{};
@@ -927,6 +1047,7 @@ function renderDay(offset){
   let h = `<div class="stack">${offset===0?setupNudge()+waterPanel(lg, wg)+nudgePanel():""}${brkHtml}${simple?"":head}`;
   if(next) h += `<div class="next"><b>Next: ${niceTime(next.time)}</b> · ${esc(next.title)}</div>`;
   if(warns.length) h += `<details class="warnbox"><summary><b>Spacing check: ${warns.length} ${warns.length===1?"thing is":"things are"} too close together.</b> Tap for more.</summary><p style="margin:6px 0 0">Your rule keeps fiber and binder supplements at least ${Math.round((Number(S.rules.spacingMin)||120)/6)/10} hours from medicines and other supplements.</p><ul style="margin:6px 0 0;padding-left:20px">${warns.map(w=>`<li>${esc(w)}</li>`).join("")}</ul></details>`;
+  if(offset>=0) h += pfPanelHtml();
   h += `<section class="panel"><h2>${offset===0?"Today's checklist":"Tomorrow"}</h2><ol class="day">`;
   for(const it of timed){
     const done = !!lg.done[it.id], ms0 = (lg.missed||{})[it.id], ms = ms0 && !ms0.undone ? ms0 : null;
@@ -939,6 +1060,7 @@ function renderDay(offset){
       ${offset===0&&!done&&!ms&&missable(it)?`<button class="linkbtn" data-miss="${esc(it.id)}" data-day="${key}" style="margin-right:14px">Missed it</button>`:""}${it.kind==="supp"||it.kind==="routine"||it.kind==="meal"?`<button class="linkbtn" data-noteabout="${esc(it.kind==="meal"?it.title.replace(/^[^:]+: /,""):it.title)}">Add a note</button>`:""}</div></li>`;
   }
   h += `</ol></section>`;
+  if(offset===0 && typeof backupNudge==="function") h += backupNudge();
   if(offset===0) h += `<section class="panel stack" style="gap:8px">${ateListHtml(key)||"<b>Meals eaten</b><small class=\"muted\">Nothing logged yet today.</small>"}<div><button class="btn" data-liteeat="1">Log what I ate</button></div></section>`;
   if(offset===0) h += prnHtml(key, lg) + liteSetWhenHtml();
   if(untimed.length){
@@ -957,8 +1079,9 @@ function renderDay(offset){
 
 /* ---------- More: everything that isn't today, as big tiles ---------- */
 const MORE_TILES = [["diagnoses","My diagnoses","Add a diagnosis any time"],["supps","Supplements & routine","What you take and when"],["week","Meals & freezer","The week's meals"],["notes","Notes","Notes and questions"],["labs","Labs & visits","Results and visits"],
-  ["lookback","Look back","Last 7 to 30 days, printable"],["visit","For my visit","Summary to print or send"],["household","Household","People you share meals with, food cards"],["rules","My rules","Limits, food lists, food breaks"],["settings","Times & reminders","Times, water, rhythm, backups"]];
+  ["lookback","Look back","Last 7 to 30 days, printable"],["visit","For my visit","Summary to print or send"],["since","Since my last visit","What I actually did: supplements, routine, food"],["household","Household","People you share meals with, food cards"],["rules","My rules","Limits, food lists, food breaks"],["settings","Times & reminders","Times, water, rhythm, backups"]];
 MORE_TILES.unshift(["setup","Setup guide","Answer a few questions to fit the app to you"]);
+MORE_TILES.push(["ai","Your own AI (optional)","Use Claude, ChatGPT or Gemini if you want. Off until you turn it on"]);
 const SOURCES_LINK = ' (see the <a href="sources.html">Sources page</a>)';
 /* ---------- My diagnoses ----------
    Add a diagnosis any time. Each one adds a food list to Foods to flag (every item can be turned off here or removed there)
@@ -1017,7 +1140,7 @@ function diagRow(key, name, on, toggleAttr, body){
   return `<details class="dgrow" data-dgkey="${key}" ${DIAG_OPEN.has(key)?"open":""}><summary><input type="checkbox" ${toggleAttr} ${on?"checked":""} aria-label="I have this: ${esc(name)}"><b>${esc(name)}</b><span class="muted dgmore">${DIAG_OPEN.has(key)?"less":"more"}</span></summary><div class="stack" style="gap:6px;margin:8px 0 4px 30px">${body}</div></details>`;
 }
 function renderDiagnoses(){
-  const lv = {avoid:"Avoid", limit:"Limit", ask:"Check first", note:"Note"};
+  const lv = {avoid:"Avoid", limit:"Keep occasional", ask:"Check first", note:"Note"};
   const rows = [...condRows(), ...Object.entries(allDiag()).map(([id,D])=>{ const on = diagOn(id), have = new Set((S.rules.extra||[]).filter(x=>x.diag===id).map(x=>x.dkey));
     const body = `<small class="muted">${esc(D.about)}</small>
       ${on?`<b>Foods it flags</b>${D.rules.map(([k,level,label,word,why])=>`<label class="inline" style="font-weight:400;align-items:flex-start"><input type="checkbox" data-diagrule="${id}:${k}" ${have.has(k)?"checked":""}> <span><b>${esc(label)}</b> <span class="chip ${level==="avoid"?"pending":"dusk"}">${lv[level]}</span><br><small class="muted">${esc(why)}</small></span></label>`).join("")}`
@@ -1042,6 +1165,7 @@ function renderDiagnoses(){
   </div>`;
 }
 view.addEventListener("toggle", e=>{ const d = e.target; if(!d.dataset || !d.dataset.dgkey) return; if(d.open) DIAG_OPEN.add(d.dataset.dgkey); else DIAG_OPEN.delete(d.dataset.dgkey); const m = d.querySelector(":scope > summary .dgmore"); if(m) m.textContent = d.open ? "less" : "more"; }, true);
+view.addEventListener("toggle",e=>{ const k = e.target.dataset && e.target.dataset.editopen; if(!k) return; if(e.target.open) EDIT_OPEN.add(k); else EDIT_OPEN.delete(k); }, true);
 /*LITE*/
 function renderMore(){
   view.innerHTML = `<div class="stack"><section class="panel"><h2>More</h2><div class="tiles">
@@ -1194,6 +1318,50 @@ function visitSections(){
   secs.push(["My questions", (S.doctor||[]).filter(x=>x.status!=="answered").map(x=>x.text)]);
   return secs;
 }
+/* Since my last visit: what was actually done, from the day after the last saved visit (or the last 30 days) to today. No labs. */
+function sinceFrom(){
+  if(S.sinceFrom) return S.sinceFrom;
+  const v = (S.visits||[]).map(x=>x.date).filter(Boolean).sort().pop();
+  return v ? ymd(addDays(parseYmd(v),1)) : ymd(addDays(new Date(),-29));
+}
+function sinceSections(){
+  const today = parseYmd(ymd(new Date())), f = sinceFrom(), from = parseYmd(f > ymd(today) ? ymd(today) : f);
+  const n = Math.min(366, Math.round((today-from)/864e5)+1), rows = reportRows(n), used = rows.filter(r=>r.logged);
+  const tally = (list, pre, litePre)=> list.map(x=>{
+    let due = 0, did = 0, prn = 0;
+    for(const r of used){ const lg = S.log[r.key], done = lg.done||{}, lite = lg.lite||{};
+      const hit = Object.keys(done).some(k=>done[k] && (k===pre+x.id || k.startsWith(pre+x.id+":"))) || Object.keys(lite).some(k=>lite[k] && k.startsWith(litePre+x.id+"@"));
+      const p = (lg.prn||[]).filter(e=>e.id===x.id).length; prn += p;
+      if(x.asNeeded){ if(p) did++; continue; }
+      if(x.active && dueOn(x, r.d)) due++;
+      if(hit) did++; }
+    const line = x.asNeeded ? (prn ? `took it ${prn} time${prn>1?"s":""} (as needed)` : "not taken (as needed)") : (due ? `${did} of ${due} day${due===1?"":"s"}` : `${did} day${did===1?"":"s"}`)+(x.active?"":" (stopped now)");
+    return {x, did, line};
+  }).filter(t=>t.did || (t.x.active && !t.x.pending)).map(t=>t.x.name+": "+t.line);
+  const foods = {}, meals = {};
+  const mealName = id=> ((S.myMeals||[]).find(m=>m.id===id)||{}).n || (typeof liteRecipe==="function" && liteRecipe(id) ? liteRecipe(id).n : "");
+  for(const r of used) for(const a of (S.log[r.key].ate||[])){
+    if(a.meal){ const nm = mealName(a.meal); if(nm) meals[nm] = (meals[nm]||0)+1; }
+    else for(const it of a.items||[]){ const nm = it.n || (typeof liteItemName==="function" ? liteItemName(it.id) : ""); if(nm) foods[nm] = (foods[nm]||0)+1; } }
+  const top = o=>Object.entries(o).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([nm,c])=>nm+(c>1?" x "+c:""));
+  const secs = [
+    ["Summary", [`${shortDay(rows[0].d)} to ${shortDay(today)}. "Days" counts the days it was due and the app was used.`, ...summaryLines(summarize(rows)).filter(l=>!/^Checklist/.test(l))]],
+    ["Supplements and medicine", tally(S.supplements, "supp:", "")],
+    ["Routine", tally(S.routine||[], "rt:", "rt:")],
+    ["Meals I logged", top(meals)], ["Foods I logged", top(foods)],
+    ["Changes I made", (S.rulesLog||[]).filter(c=>c.date>=rows[0].key).map(c=>c.date+": "+c.what)],
+    ["Missed items and notes", rows.flatMap(r=>[...r.missed.map(m=>shortDay(r.d)+": missed "+m), ...r.notes.map(nt=>shortDay(r.d)+": "+nt)])]];
+  return {from:rows[0].key, secs};
+}
+function renderSince(){
+  const v = sinceSections();
+  view.innerHTML = `<div class="stack"><section class="panel" id="report"><h2>Since my last visit</h2>
+    <p class="muted noprint" style="margin:0">What you actually did, from what you ticked off and logged on this device. It starts the day after your last visit saved under Labs & visits${(S.visits||[]).length?"":" (none saved yet, so it shows the last 30 days)"}. Labs aren't included.</p>
+    <label class="inline noprint">From <input type="date" data-sincefrom="1" value="${esc(v.from)}"></label>
+    <div class="row noprint"><button class="btn" id="repPrint">Print or save as PDF</button><button class="btn ghost" id="snTxt">Download text</button><button class="btn ghost" id="snCopy">Copy</button></div>
+    <small class="muted">Prepared ${esc(new Date().toLocaleDateString())} with all systems you ${esc(APP_VERSION)}. Not medical advice.</small>
+    ${secsHtml(v.secs)}</section></div>`;
+}
 function renderVisit(){
   const secs = visitSections();
   view.innerHTML = `<div class="stack"><section class="panel" id="report"><h2>For my visit</h2>
@@ -1205,13 +1373,29 @@ function renderVisit(){
     <div class="noprint"><button class="btn ghost" id="vqAdd">Add question</button></div></section></div>`;
 }
 
+/* Supplements and routine fold into one line each (name, when, how often); tap to open and edit. Open ones stay open. */
+const EDIT_OPEN = new Set();
+/* Moments instead of clock times (the same settings as Lite's "Set when you do each one"). */
+function momentsHtml(x){
+  return `<div class="stack" style="gap:4px"><b>When, without a clock time</b>
+    <div class="chips" style="gap:4px 12px">${LITE_ANCHORS.map(([a,n])=>`<label style="display:inline-flex;gap:6px;align-items:center;font-weight:400;margin:0"><input type="checkbox" data-litewhen="${esc(x.id)}:${a}" ${(x.whens||[]).includes(a)?"checked":""}> ${n}</label>`).join("")}</div>
+    <label style="font-weight:400">Timing <select data-liteafter="${esc(x.id)}">${LITE_AFTER.map(([v,n])=>`<option value="${v}" ${(Number(x.afterH)||0)===v?"selected":""}>${n}</option>`).join("")}</select></label>
+    <small class="muted">Tick On waking, a meal, Sunset or Bedtime and Lite shows it when you tap that moment. Leave Times blank if you use these. With no moment and no time, it shows on Lite under Today, whenever it happens.</small></div>`;
+}
+function editSummary(x, extra, off){
+  const ts = parseTimes(x.times||""), n = Math.max(1, Math.min(4, Number(x.perDay)||1));
+  const when = ts.length ? ts.map(niceTime).join(", ") : (x.whens && x.whens.length && typeof liteWhenSummary==="function") ? liteWhenSummary(x) : (n>1 ? n+" times a day" : "No time set");
+  const often = x.alt ? "every other day" : (x.days&&x.days.length ? x.days.length+" days a week" : "");
+  const bits = [x.dose, when, often, extra].filter(Boolean).join(" · ");
+  return `<b>${esc(x.name||"(no name)")}</b>${off?` <span class="chip dusk">${esc(off)}</span>`:""}${x.pending?` <span class="chip pending">Waiting on provider</span>`:""}<br><small class="muted">${esc(bits)}</small>`;
+}
 function renderSupps(){
   let h = `<div class="stack"><section class="panel"><h2>Supplements and medicine</h2>
   <p class="muted" style="margin:0">Add what you take. Type times like <b>8:00, 6:30pm</b>. Or leave Times blank and pick how many times a day.</p>
   ${(w=>w.length?`<details class="warnbox"><summary><b>Spacing check: ${w.length} ${w.length===1?"thing is":"things are"} too close together.</b> Tap for more.</summary><ul style="margin:6px 0 0;padding-left:20px">${w.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:"")(spacingWarnings())}`;
   S.supplements.forEach((s,i)=>{
     const bad = badTimes(s.times);
-    h += `<div class="supp">
+    h += `<details class="foldbox" data-editopen="s:${esc(s.id)}" ${EDIT_OPEN.has("s:"+s.id)?"open":""}><summary>${editSummary(s, s.asNeeded?"As needed"+(Number(s.maxPerDay)?", up to "+s.maxPerDay+" a day":""):"", s.active?"":"Not taking now")}</summary><div class="supp">
       <div class="grid2">
         <label>Name<input type="text" id="s-name-${i}" data-s="${i}" data-f="name" value="${esc(s.name)}"></label>
         <label>Dose<input type="text" id="s-dose-${i}" data-s="${i}" data-f="dose" value="${esc(s.dose)}" placeholder="e.g. 500 mg"></label>
@@ -1220,21 +1404,26 @@ function renderSupps(){
       </div>
       ${bad.length?`<div class="warnbox">Couldn't read: ${esc(bad.join(", "))}. Use a form like 8:00 or 6:30pm.</div>`:""}
       <label>Notes<input type="text" id="s-notes-${i}" data-s="${i}" data-f="notes" value="${esc(s.notes)}"></label>
+      ${momentsHtml(s)}
       ${freqHtml(s,i,"s")}
       <div class="row">
         <label class="inline"><input type="checkbox" data-s="${i}" data-f="asNeeded" ${s.asNeeded?"checked":""}> As needed (no reminders)</label>
         ${s.asNeeded?`<label class="inline">Most per day <input type="number" min="0" max="20" style="width:4.5em" data-s="${i}" data-f="maxPerDay" value="${esc(s.maxPerDay||"")}" placeholder="any"></label>`:""}
         <label class="inline"><input type="checkbox" data-s="${i}" data-f="binder" ${s.binder?"checked":""}> Fiber or binder (keep apart from others)</label>
         <label class="inline"><input type="checkbox" data-s="${i}" data-f="active" ${s.active?"checked":""}> Taking it now</label>
+        <label class="inline"><input type="checkbox" data-s="${i}" data-f="pending" ${s.pending?"checked":""}> Waiting on my provider</label>
+      </div><div class="row"><span class="muted">Show on:</span>
+        <label class="inline"><input type="checkbox" data-s="${i}" data-f="inLite" ${showIn(s,"Lite")?"checked":""}> Lite</label>
+        ${typeof renderQuick==="function"?`<label class="inline"><input type="checkbox" data-s="${i}" data-f="inQuick" ${showIn(s,"Quick")?"checked":""}> Quick</label>`:""}
         <button class="btn ghost" data-del="${i}">Remove</button>
-      </div></div>`;
+      </div></div></details>`;
   });
   h += `<div><button class="btn" id="addSupp">Add a supplement</button></div></section>`;
   h += `<section class="panel"><h2>Health routine</h2>
   <p class="muted" style="margin:0">Things you do for your health besides food, like walks, stretching or a sauna. Set how often (tick days, or leave all unticked for every day) and a time if you want a reminder.</p>`;
   (S.routine||[]).forEach((r,i)=>{
     const bad = badTimes(r.times);
-    h += `<div class="supp">
+    h += `<details class="foldbox" data-editopen="r:${esc(r.id)}" ${EDIT_OPEN.has("r:"+r.id)?"open":""}><summary>${editSummary(r, r.where==="town"?"In town":"", r.active?"":"Not doing now")}</summary><div class="supp">
       <div class="grid2">
         <label>Name<input type="text" id="r-name-${i}" data-r="${i}" data-f="name" value="${esc(r.name)}"></label>
         <label>Times<input type="text" id="r-times-${i}" data-r="${i}" data-f="times" value="${esc(r.times)}" placeholder="Not set"></label>
@@ -1242,12 +1431,17 @@ function renderSupps(){
       </div>
       <label>How<input type="text" id="r-how-${i}" data-r="${i}" data-f="how" value="${esc(r.how)}"></label>
       ${bad.length?`<div class="warnbox">Couldn't read: ${esc(bad.join(", "))}. Use a form like 8:00 or 6:30pm.</div>`:""}
+      ${momentsHtml(r)}
       ${freqHtml(r,i,"r")}
       <small class="muted">${esc(r.notes)}</small>
       <div class="row">
         <label class="inline"><input type="checkbox" data-r="${i}" data-f="active" ${r.active?"checked":""}> Doing it now</label>
+        <label class="inline"><input type="checkbox" data-r="${i}" data-f="pending" ${r.pending?"checked":""}> Waiting on my provider</label>
+      </div><div class="row"><span class="muted">Show on:</span>
+        <label class="inline"><input type="checkbox" data-r="${i}" data-f="inLite" ${showIn(r,"Lite")?"checked":""}> Lite</label>
+        ${typeof renderQuick==="function"?`<label class="inline"><input type="checkbox" data-r="${i}" data-f="inQuick" ${showIn(r,"Quick")?"checked":""}> Quick</label>`:""}
         <button class="btn ghost" data-rdel="${i}">Remove</button>
-      </div></div>`;
+      </div></div></details>`;
   });
   h += `<div><button class="btn" id="addRoutine">Add a routine step</button></div></section></div>`;
   view.innerHTML = h;
@@ -1497,7 +1691,7 @@ function breaksPanel(){
 }
 function renderRules(){
   const R = S.rules;
-  const lv = {avoid:"Avoid", limit:"Limit", ask:"Check first"};
+  const lv = {avoid:"Avoid", limit:"Keep occasional", ask:"Check first"};
   view.innerHTML = `<div class="stack">
   <section class="panel"><h2>My rules</h2>
     <p class="muted" style="margin:0">Small changes you can make yourself. The checklist, the pantry and shopping list, and the meal checker all use these. Only enter numbers your doctor, dietitian or nurse gave you. Blank means the rule is off.</p>
@@ -1514,10 +1708,10 @@ function renderRules(){
     <div class="chips" style="gap:8px 18px">${PACKS.map(([id,n,d])=>`<label class="inline" style="display:flex;gap:6px;align-items:flex-start;font-weight:400"><input type="checkbox" data-pack="${id}" ${(R.packs||[]).includes(id)?"checked":""}> <span><b>${n}</b> <small class="muted">(draft) ${d}</small></span></label>`).join("")}</div>
   </section>
   <section class="panel"><h2>Foods to flag</h2>
-    <p class="muted" style="margin:0">Add something new that bothers you, or something to keep small. These are checked along with any starter lists you turned on.</p>
+    <p class="muted" style="margin:0">Add something new that bothers you, or something to keep occasional. These are checked along with any starter lists you turned on.</p>
     ${(R.extra||[]).length?`<ol class="day">${R.extra.map((x,i)=>`<li><span class="t"><span class="chip ${x.level==="avoid"?"pending":x.level==="ask"?"dusk":""}">${lv[x.level]||x.level}</span></span><span></span><div class="item"><div class="title">${esc(x.label||x.word)}</div>${x.why?`<div class="detail">${esc(x.why)}</div>`:""}<button class="linkbtn" data-ruledel="extra:${i}">Remove</button></div></li>`).join("")}</ol>`:""}
     <div class="grid2"><label>Food or ingredient<input type="text" id="rx-word" placeholder="e.g. paprika"></label>
-      <label>What to do<select id="rx-level"><option value="avoid">Avoid</option><option value="limit">Limit</option><option value="ask">Check first</option></select></label></div>
+      <label>What to do<select id="rx-level"><option value="avoid">Avoid</option><option value="limit">Keep occasional</option><option value="ask">Check first</option></select></label></div>
     <label>Why (optional)<input type="text" id="rx-why" placeholder="e.g. flared my gut on 10/30"></label>
     <div><button class="btn" id="ruleAddExtra">Add to my list</button></div>
   </section>
@@ -1649,12 +1843,15 @@ function mountHousehold(){
 /* The bottom bar links here with #today or #more, so a home-screen app (no back button) can always get around. */
 /* Filled in at build time from changelog.json. APP_BUILD tells two builds of the same version apart. */
 const APP_VERSION = /*APPVERSION*/"dev", APP_BUILD = /*APPBUILD*/"", CHANGES = /*CHANGES*/[];
-const TAB_IDS = ["today","tomorrow","more","supps","week","notes","labs","lookback","visit","rules","settings","household","setup"];
+const TAB_IDS = ["today","tomorrow","more","supps","week","notes","labs","lookback","visit","since","rules","settings","household","setup","ai"];
 /* A food card link opened while the app is already open. */
 window.addEventListener("hashchange", ()=>{ if(HHUI.takeHash()){ TAB = "household"; render(); window.scrollTo(0,0); } });
-window.addEventListener("hashchange", ()=>{ const h = location.hash.slice(1); if(TAB_IDS.includes(h) && h!==TAB){ TAB = h; try{ sessionStorage.setItem("dh-tab",TAB); }catch(_){} render(); window.scrollTo(0,0); } });
+/* "#start" is the bottom bar's Today: it goes to the page picked to open on (Quick or Lite), or Today. */
+function startTab(){ let on = ""; try{ on = localStorage.getItem("dh.openOn")||""; }catch(_){} return (on==="lite" && typeof renderLite==="function") ? "lite" : (on==="quick" && typeof renderQuick==="function") ? "quick" : "today"; }
+window.addEventListener("hashchange", ()=>{ let h = location.hash.slice(1); if(h==="start"){ h = startTab(); if(h===TAB){ render(); window.scrollTo(0,0); return; } TAB = h; try{ sessionStorage.setItem("dh-tab",TAB); }catch(_){} render(); window.scrollTo(0,0); return; } if(TAB_IDS.includes(h) && h!==TAB){ TAB = h; try{ sessionStorage.setItem("dh-tab",TAB); }catch(_){} render(); window.scrollTo(0,0); } });
 function render(){
   expireBreaks();
+  if(pfEnsure()) save(); pfRefresh();
   if(location.hash.slice(1)!==TAB) try{ history.replaceState(null, "", "#"+TAB); window.dispatchEvent(new Event("dh-nav")); }catch(_){}
   const navTab = TAB==="today"||TAB==="lite"||TAB==="tomorrow" ? TAB : "more";
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===navTab));
@@ -1669,9 +1866,11 @@ function render(){
   else if(TAB==="labs") renderLabs();
   else if(TAB==="lookback") renderLookback();
   else if(TAB==="visit") renderVisit();
+  else if(TAB==="since") renderSince();
   else if(TAB==="rules") renderRules();
   else if(TAB==="household") HHUI.render(view);
   else if(TAB==="setup") renderSetup();
+  else if(TAB==="ai") renderAI();
   else { renderSettings(); if(LAPTOP) loadPhones(); }
 }
 
@@ -1711,6 +1910,7 @@ function icsText(){
 }
 
 /*ONBOARDING*/
+/*AIHELPER*/
 /* ---------- events ---------- */
 document.querySelector("nav.tabs").addEventListener("click",e=>{
   const b = e.target.closest("button[data-tab]"); if(!b) return;
@@ -1730,6 +1930,7 @@ document.addEventListener("focusout", e=>{
 view.addEventListener("change",e=>{
   const t = e.target;
   if((TAB==="lite" || LITE.eat || t.dataset.litewhen || t.dataset.liteafter) && liteChange(t)) return;
+  if(t.dataset.sincefrom!==undefined){ S.sinceFrom = t.value || ""; if(!S.sinceFrom) delete S.sinceFrom; save(); render(); return; }
   if(t.dataset.diag){ setDiag(t.dataset.diag, t.checked); render(); toast(t.checked?"Added. Its questions are in your doctor list.":"Removed"); return; }
   if(t.dataset.diagrule){ const [id,k] = t.dataset.diagrule.split(":"); setDiagRule(id, k, t.checked); render(); return; }
   if(t.dataset.done==="cook"){ const lg = dayLog(t.dataset.day);
@@ -1748,6 +1949,9 @@ view.addEventListener("change",e=>{
     if(t.dataset[attr+"per"]!==undefined){ const x=S[list][+t.dataset[attr+"per"]]; x.perDay=Math.max(1,Math.min(4,Number(t.value)||1)); save(); renderSupps(); return; }
   }
   if(t.dataset.s!==undefined){ const s=S.supplements[+t.dataset.s]; s[t.dataset.f] = t.type==="checkbox"? t.checked : t.value; save(); if(t.type==="checkbox"||t.dataset.f==="times") renderSupps(); return; }
+  if(t.dataset.pfswap){ const A = S.autoPlan = S.autoPlan||{}, day = A[t.dataset.day] = A[t.dataset.day]||{};
+    if(t.value) day[t.dataset.pfswap] = {id:t.value, mine:1}; else delete day[t.dataset.pfswap];
+    save(); render(); return; }
   if(t.dataset.wid){ const w=S.week[t.dataset.wid]=S.week[t.dataset.wid]||{ids:{}}; (w.ids=w.ids||{})[t.dataset.slot]=t.value; save(); renderWeek(); return; }
   if(t.dataset.wnote){ (S.week[t.dataset.wnote]=S.week[t.dataset.wnote]||{ids:{}}).note=t.value; save(); return; }
   if(t.dataset.pull){ S.pull[t.dataset.pull]=t.value.split("\n").map(x=>x.trim()).filter(Boolean); save(); return; }
@@ -1780,6 +1984,7 @@ view.addEventListener("change",e=>{
 view.addEventListener("click",async e=>{
   const t = e.target;
   if((TAB==="lite" || LITE.eat || (t.dataset && (t.dataset.liteeat || t.dataset.liteaddsupp || t.dataset.liteedit!==undefined || t.dataset.liteatedel!==undefined))) && liteClick(t)) return;
+  if(t.dataset.pfgrocery){ await pfToGrocery(); render(); toast("Added to your grocery list"); return; }
   if(t.dataset.diagadd){ const g = id=>((document.getElementById(id)||{}).value||"").trim(), name = g("dg-name");
     if(!name){ toast("Type the diagnosis name"); return; }
     const foods = (lvl, txt)=>txt.split(/[,\n;]+/).map(x=>x.trim()).filter(Boolean).map((f,i)=>[lvl[0]+i+"_"+Date.now().toString(36), lvl, f, f, "From your "+name+" diagnosis."]);
@@ -1844,8 +2049,8 @@ view.addEventListener("click",async e=>{
     else { t.dataset.armed="1"; t.textContent="Tap again to remove"; }
     return;
   }
-  if(t.id==="addRoutine"){ (S.routine=S.routine||[]).push({id:"r"+Date.now(), name:"New step", how:"", times:"", days:[], active:true, pending:false, notes:"", where:"home"}); save(); renderSupps(); return; }
-  if(t.id==="addSupp"){ S.supplements.push({id:"s"+Date.now(), name:"New supplement", dose:"", times:"", how:"", binder:false, active:true, pending:true, notes:"", where:"home"}); save(); renderSupps(); return; }
+  if(t.id==="addRoutine"){ const nid = "r"+Date.now(); EDIT_OPEN.add("r:"+nid); (S.routine=S.routine||[]).push({id:nid, name:"New step", how:"", times:"", days:[], active:true, pending:false, notes:"", where:"home"}); save(); renderSupps(); return; }
+  if(t.id==="addSupp"){ const nid = "s"+Date.now(); EDIT_OPEN.add("s:"+nid); S.supplements.push({id:nid, name:"New supplement", dose:"", times:"", how:"", binder:false, active:true, pending:false, notes:"", where:"home"}); save(); renderSupps(); return; }
   if(t.id==="notifyBtn"){
     try{ const p = await Notification.requestPermission(); toast(p==="granted"?"Reminders on while this page is open":"This browser blocked reminders"); }
     catch(_){ toast("This browser can't show reminders here"); }
@@ -1885,6 +2090,7 @@ view.addEventListener("click",async e=>{
     if(t.id==="lbCsv") dl("all-systems-you-"+days+"-days-"+ymd(new Date())+".csv", lookbackCsv(lb.rows), "text/csv");
     else { const txt = secsText("Look back: last "+days+" days", lb.secs); if(t.id==="lbTxt") dl("all-systems-you-"+days+"-days-"+ymd(new Date())+".txt", txt); else await copyText(txt); }
     return; }
+  if(t.id==="snTxt"||t.id==="snCopy"){ const txt = secsText("Since my last visit", sinceSections().secs); if(t.id==="snTxt") dl("since-my-last-visit-"+ymd(new Date())+".txt", txt); else await copyText(txt); return; }
   if(t.id==="vsTxt"||t.id==="vsCopy"){ const txt = secsText("Visit summary", visitSections()); if(t.id==="vsTxt") dl("visit-summary-"+ymd(new Date())+".txt", txt); else await copyText(txt); return; }
   if(t.id==="vqAdd"){ const el = document.getElementById("vq-text"), v = el.value.trim(); if(!v) return; (S.doctor=S.doctor||[]).push({id:"q"+Date.now(), text:v, status:"ask", answer:"", added:ymd(new Date())}); save(); renderVisit(); toast("Question added"); return; }
   if(t.id==="bkDownload"){ dl("all-systems-you-backup-"+ymd(new Date())+".json", JSON.stringify(Object.assign({appVersion:APP_VERSION}, S)), "application/json"); return; }
@@ -1932,7 +2138,7 @@ setInterval(()=>{ if(sweepMissed()){ save(); if(TAB==="notes") return; } if(TAB=
 
 (async ()=>{
   try{ TAB = sessionStorage.getItem("dh-tab") || "today"; }catch(_){}
-  { const h = location.hash.slice(1); if(TAB_IDS.includes(h)) TAB = h; }
+  { const h = location.hash.slice(1); if(TAB_IDS.includes(h)) TAB = h; else if(h==="start") TAB = startTab(); }
   if(HHUI.takeHash()) TAB = "household";
   await load(); dailyBackup(); setupFirstRun(); mountHousehold(); const rolled = rollCook(); const used = useUpStock(); const swept = sweepMissed(); setSync(); render();
   if(SERVER || rolled || swept || used) save(); // refresh the 60-day reminder schedule on every open

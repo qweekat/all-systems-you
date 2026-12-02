@@ -48,6 +48,7 @@ a{color:var(--juniper);font-weight:700}
 [hidden]{display:none !important}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
 .chip{font-size:.85rem;padding:2px 10px;border-radius:999px;background:var(--juniper-soft);color:var(--juniper);font-weight:700}
+.chip .evtime{font:inherit;color:inherit;background:transparent;border:0;border-bottom:1px dashed currentColor;border-radius:0;padding:0 2px;width:auto;min-width:0;min-height:0;height:auto;box-shadow:none;display:inline-block}
 .dgrow{border-top:1px solid var(--line,#ddd);padding:10px 0}.dgrow:first-child{border-top:0}.dgrow>summary{display:flex;gap:10px;align-items:center;cursor:pointer;list-style:none}.dgrow>summary::-webkit-details-marker{display:none}.dgrow .dgmore{margin-left:auto;font-size:.85rem}.dgrow>summary input{flex-shrink:0}
 .chip.pending{background:var(--warn-soft);color:var(--warn)}
 .chip.dusk{background:var(--dusk-soft);color:var(--dusk)}
@@ -77,6 +78,10 @@ input[type="text"],input[type="time"],input[type="date"],input[type="number"],se
 textarea{min-height:80px;resize:vertical}
 .grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .supp{border:1px solid var(--line);border-radius:10px;padding:12px;display:grid;gap:10px}
+.foldbox{border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.foldbox>summary{cursor:pointer;list-style-position:outside;margin-left:16px}
+.foldbox>.supp{border:0;padding:10px 0 0}
+.foldbox+.foldbox{margin-top:8px}
 .supp .row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
 .supp .row label.inline{display:flex;gap:6px;align-items:center;font-weight:400}
 .dayedit{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px}
@@ -133,7 +138,7 @@ table.rep{width:100%;border-collapse:collapse;font-size:.92rem}table.rep th,tabl
 .su-more summary{cursor:pointer;font-weight:700;color:var(--juniper)}.su-more[open]{display:grid;gap:10px}
 .su-nav{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.su-nav .btn{min-height:48px;padding:10px 20px}
 @media (prefers-reduced-motion:no-preference){.glass{transition:background .15s}}
-.lrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}.lbig{display:grid;gap:10px}.lbig .btn{font-size:1.15rem;padding:14px}.lpick{text-align:left;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px;background:none;font:inherit;color:inherit}.lpick.on{border-color:var(--juniper,#2f6b57);background:var(--juniper-soft,#e6f0ec)}
+.lite .sips,.lite .wbtns{gap:6px}.lite .sip,.lite .wbtns .btn{padding:5px 12px;min-height:34px;font-size:.95rem}.lite .wbar{height:8px}.lite .wtotal{font-size:1.05rem}.lite section.panel h2+span{font-size:.95rem}.lrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 0}.lbig{display:grid;gap:10px}.lbig .btn{font-size:1.15rem;padding:14px}.lpick{text-align:left;padding:10px 12px;border:1px solid var(--line,#ddd);border-radius:10px;background:none;font:inherit;color:inherit}.lpick.on{border-color:var(--juniper,#2f6b57);background:var(--juniper-soft,#e6f0ec)}
 
 .qlist{display:grid;gap:8px}
 .qrow{font:inherit;display:grid;grid-template-columns:32px 72px 1fr;align-items:center;gap:8px;text-align:left;min-height:56px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);cursor:pointer;touch-action:manipulation}
@@ -162,7 +167,7 @@ table.rep{width:100%;border-collapse:collapse;font-size:.92rem}table.rep th,tabl
     <button role="tab" data-tab="more" aria-selected="false">More</button>
   </nav>
   <main id="view"></main>
-  <footer class="muted" style="padding:16px 0 32px;font-size:.85rem;line-height:1.4"><b>all systems you</b>. Your health is complicated. Managing it shouldn't be.<br>all systems you helps you follow the plan you and your care team set. It is not medical advice and does not replace your doctor, dietitian or nurse. Check with them before changing your diet, medicines or supplements. Everything you enter stays on this device. Free and open source under the GNU AGPL 3.0. <a href="sources.html">Sources</a>. <span class="appver">Version 0.27.1.</span></footer>
+  <footer class="muted" style="padding:16px 0 32px;font-size:.85rem;line-height:1.4"><b>all systems you</b>. Your health is complicated. Managing it shouldn't be.<br>all systems you helps you follow the plan you and your care team set. It is not medical advice and does not replace your doctor, dietitian or nurse. Check with them before changing your diet, medicines or supplements. Everything you enter stays on this device. Free and open source under the GNU AGPL 3.0. <a href="sources.html">Sources</a>. <span class="appver">Version 0.31.0.</span></footer>
 </div>
 <div class="toast" id="toast" hidden></div>
 
@@ -207,6 +212,121 @@ function recipeOptions(slot){
   return all;
 }
 
+/* Pantry-first plan : Today's and Tomorrow's lunch and dinner come from what's in the pantry, so a short
+   grocery list can steer the store trip. The Pantry page writes what each meal still needs to "pantryplanner.ready". */
+const pantryUrl = ()=> "pantry.html";
+const pfOv = d=> typeof dayOver==="function" ? pfOv(d) : {};
+function pfDayIds(d){ return Object.assign({}, ((S.week[d.getDay()]||{}).ids)||{}, pfIds(d)); }
+const PF_SLOTS = [["l","Lunch","lunch"],["d","Dinner","dinner"]];
+function pfOn(){ return S.pantryFirst !== false; }
+function pfSig(t){ let h = 5381; for(let i=0;i<t.length;i++) h = ((h<<5)+h+t.charCodeAt(i))|0; return String(h); }
+function pfCache(){ try{ const c = JSON.parse(localStorage.getItem("pantryplanner.ready")||"null"); return c && c.r ? c : null; }catch(_){ return null; } }
+function pfNeed(id){ const c = pfCache(); return c && id ? c.r[id] || null : null; }
+function pfOpts(k){
+  const c = pfCache(); if(!c) return [];
+  const t = (PF_SLOTS.find(x=>x[0]===k)||[])[2];
+  return Object.entries(c.r).filter(([,r])=>r.t===t && !r.off).map(([id,r])=>({id, ...r}));
+}
+function pfScore(o, k, d, used){
+  const wk = (((S.week[d.getDay()]||{}).ids)||{})[k];
+  let h = 0; const s = ymd(d)+o.id; for(let i=0;i<s.length;i++) h = (h*31+s.charCodeAt(i))%997;
+  return {whole: o.buy.length*10 + o.cook.length*3 + (used.has(o.id)?4:0) - (o.id===wk?1:0), tie: h/1000};
+}
+/* Fills in any open slot, and re-picks an automatic one only if a clearly better meal is now ready. Your swaps stay. */
+function pfEnsure(){
+  if(!pfOn() || !pfCache()) return false;
+  const A = S.autoPlan = S.autoPlan||{}; let changed = false;
+  const cut = ymd(addDays(new Date(),-14)); for(const k of Object.keys(A)) if(k<cut){ delete A[k]; changed = true; }
+  const used = new Set();
+  for(const off of [0,1]){
+    const d = addDays(new Date(), off), key = ymd(d), ov = pfOv(d), lg = S.log[key]||{};
+    for(const [k] of PF_SLOTS){
+      if((ov.ids && k in ov.ids) || (ov.text && ov.text[k])) continue;
+      const opts = pfOpts(k); if(!opts.length) continue;
+      const day = A[key] = A[key]||{}, cur = day[k];
+      const sc = o=>pfScore(o,k,d,used), best = opts.slice().sort((a,b)=>{ const x=sc(a), y=sc(b); return x.whole-y.whole || x.tie-y.tie; })[0];
+      const curO = cur && opts.find(o=>o.id===cur.id);
+      const keep = cur && (cur.mine || (lg.done||{})["meal:"+k] || (curO && sc(curO).whole <= sc(best).whole));
+      if(!keep){ day[k] = {id:best.id}; changed = true; }
+      used.add(day[k].id);
+    }
+  }
+  return changed;
+}
+function pfIds(d){
+  if(!pfOn()) return {};
+  const a = (S.autoPlan||{})[ymd(d)]; if(!a) return {};
+  return Object.fromEntries(Object.entries(a).filter(([,v])=>v&&v.id).map(([k,v])=>[k,v.id]));
+}
+function pfNote(id){
+  const r = pfNeed(id); if(!r) return "";
+  if(r.buy.length) return "Need: "+r.buy.join(", ")+".";
+  if(r.cook.length) return "Cook first: "+r.cook.join(", ")+".";
+  return "You have everything for this.";
+}
+/* Refreshes the readiness list by opening the Pantry page out of sight, when the pantry or your food rules changed. */
+let PF_REFRESHED = "";
+function pfRefresh(){
+  if(!pfOn()) return;
+  let raw = ""; try{ raw = localStorage.getItem("pantryplanner.v1")||""; }catch(_){}
+  const sig = pfSig(raw+"|"+JSON.stringify(S.rules||null)), c = pfCache();
+  if((c && c.sig===sig) || PF_REFRESHED===sig) return;
+  PF_REFRESHED = sig;
+  const f = document.createElement("iframe"); f.style.display = "none"; f.setAttribute("aria-hidden","true"); f.tabIndex = -1;
+  f.src = pantryUrl() + "?ready=1";
+  f.onload = ()=>setTimeout(()=>{ f.remove(); if(pfEnsure()) save();
+    const a = document.activeElement; if((TAB==="today"||TAB==="tomorrow"||TAB==="lite") && !LITE.eat && !(a && /INPUT|SELECT|TEXTAREA/.test(a.tagName))) render(); }, 400);
+  document.body.appendChild(f);
+}
+function pfList(){
+  const out = [];
+  for(const off of [0,1]){ const d = addDays(new Date(), off), ids = pfDayIds(d);
+    for(const [k,l] of PF_SLOTS){ const r = pfNeed(ids[k]); if(r && r.buy.length) out.push({id:ids[k], day:ymd(d), k, r}); } }
+  return out;
+}
+function pfPanelHtml(){
+  if(!pfOn()) return "";
+  const c = pfCache();
+  if(!c) return `<section class="panel"><h2>Meals from your pantry</h2><p class="muted" style="margin:0">Getting your pantry ready… If this stays, open <a href="${pantryUrl()}">Pantry</a> once and tick what you have.</p></section>`;
+  const tag = r=> !r ? "" : r.buy.length ? "need "+r.buy.join(", ") : r.cook.length ? "cook "+r.cook.join(", ")+" first" : "ready";
+  let rows = "";
+  for(const off of [0,1]){
+    const d = addDays(new Date(), off), key = ymd(d), ids = pfDayIds(d), ov = pfOv(d), A = (S.autoPlan||{})[key]||{};
+    rows += `<b style="margin-top:6px">${off?"Tomorrow":"Today"}</b>`;
+    for(const [k,l] of PF_SLOTS){
+      if((ov.ids && k in ov.ids) || (ov.text && ov.text[k])){ const r = recipe(ov.ids&&ov.ids[k]); rows += `<div class="lrow"><div>${l}: ${esc(r?r.n:(ov.text&&ov.text[k]||"").trim()||"skipped")}<br><small class="muted">You changed this for just that day.</small></div></div>`; continue; }
+      const opts = pfOpts(k).sort((a,b)=>a.buy.length-b.buy.length || a.cook.length-b.cook.length || a.n.localeCompare(b.n));
+      const cur = ids[k], r = pfNeed(cur);
+      rows += `<label class="stack" style="gap:2px">${l}<select data-pfswap="${k}" data-day="${key}">${opts.map(o=>`<option value="${esc(o.id)}" ${o.id===cur?"selected":""}>${esc(o.n)} · ${esc(tag(o))}</option>`).join("")}${A[k]&&A[k].mine?`<option value="">Let the app pick</option>`:""}</select>
+        <small class="${r&&r.buy.length?"":"muted"}">${esc(r ? (r.buy.length ? "Need: "+r.buy.join(", ") : r.cook.length ? "Cook first: "+r.cook.join(", ") : "You have everything") : "")}</small></label>`;
+    }
+  }
+  const need = pfList(), names = [...new Set(need.flatMap(x=>x.r.buy))];
+  let pp = null; try{ pp = JSON.parse(localStorage.getItem("pantryplanner.v1")||"null"); }catch(_){}
+  const listed = pp && pp.fromToday && JSON.stringify(pp.fromToday)===JSON.stringify(pfPlanCounts(need));
+  return `<section class="panel" id="pfBox"><h2>Meals from your pantry</h2>
+    <small class="muted">Picked from what you have. Change one to see what each needs.</small>
+    <div class="stack" style="gap:8px">${rows}</div>
+    ${names.length ? `<p style="margin:0"><b>To buy:</b> ${esc(names.join(", "))}</p>
+      ${listed ? `<p style="margin:0">On your grocery list. <a href="${pantryUrl()}#grocery">Open grocery list</a></p>` : `<button class="btn" data-pfgrocery="1">Add what's missing to my grocery list</button>`}`
+      : `<p style="margin:0"><b>Nothing to buy</b> for these meals.</p>`}
+    <small class="muted">At the store, stick to this list. In <a href="${pantryUrl()}#grocery">Grocery mode</a>, tap each thing as it goes in the cart and it's added to your pantry.</small>
+  </section>`;
+}
+function pfPlanCounts(need){ const o = {}; for(const x of need) o[x.id] = (o[x.id]||0)+1; return o; }
+/* Puts these meals on the Pantry page's shopping list. Only what this button added before gets replaced. */
+async function pfToGrocery(){
+  const need = pfList(), add = pfPlanCounts(need);
+  let p = {}; try{ p = JSON.parse(localStorage.getItem("pantryplanner.v1")||"{}")||{}; }catch(_){}
+  p.plan = p.plan||{};
+  for(const [id,n] of Object.entries(p.fromToday||{})){ p.plan[id] = (p.plan[id]||0)-n; if(p.plan[id]<=0) delete p.plan[id]; }
+  for(const [id,n] of Object.entries(add)) p.plan[id] = (p.plan[id]||0)+n;
+  p.fromToday = add;
+  const v = JSON.stringify(p);
+  try{ localStorage.setItem("pantryplanner.v1", v); }catch(_){}
+  if(typeof SERVER!=="undefined" && SERVER) try{ await fetch("/api/kv/pantryplanner.v1",{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({value:v})}); }catch(_){}
+}
+
 /* Extra supplements added on a version upgrade. None in the shared app. */
 function extraSupps(){ return []; }
 /* Health routine beyond food. Starts with a few made-up examples, switched off. Days: empty means every day. */
@@ -226,7 +346,7 @@ function defaultRoutine(){
 var HH = (function(){
   "use strict";
   // Starter lists, filled in at build time from the checker: {id:{name, avoid:[...], ok:[...]}}
-  var PACKS = {"blood_sugar": {"name": "Blood sugar", "avoid": ["sodas?|soft drinks?|sweet tea|energy drinks?|sports drinks?|colas?|lemonade"], "ok": ["sweet potato(?:es)?|blood sugars?|sugar[- ]free|no added sugar|unsweetened"]}, "low_mold": {"name": "Low-mold", "avoid": ["mushrooms?|shiitakes?|portobellos?|cremini|morels?|chanterelles?", "yeast|nutritional yeast|brewer'?s yeast", "vinegar|balsamic|vinaigrettes?|ketchup|bbq sauce|barbecue sauce|hot sauce|sriracha|worcestershire", "pickles?|pickled|relish|capers|sauerkraut|kimchi", "aged cheeses?|cheddar|parmesan|parmigiano|pecorino|romano|gouda|swiss cheese|gruy[e\u00e8]re|brie|camembert|blue cheese|bleu cheese|gorgonzola|roquefort|manchego|provolone|asiago|havarti|colby|monterey jack|pepper jack", "peanuts?(?: butter| oil)?|groundnuts?|pistachios?", "corn(?: tortillas?| chips| syrup| starch| flour| oil)?|cornmeal|cornstarch|polenta|grits|popcorn|masa|hominy|tortilla chips", "dried fruits?|prunes?|raisins?|dates(?! syrup| sugar)|craisins?|fruit leather", "alcohol|wine|beer|liquor|vodka|whiske?y|rum|tequila|cocktails?|sake|hard cider|cider|mead|kombucha|kvass"], "ok": ["cream cheese|fresh mozzarella|black pepper"]}, "gluten_free": {"name": "Gluten-free", "avoid": ["wheat|barley|rye|spelt|farro|semolina|couscous|bulgur|seitan|malt(?:ed)?|durum"], "ok": ["gluten[- ]free|buckwheat"]}, "low_arginine": {"name": "Low-arginine for cold sores / HSV", "avoid": ["nuts?|nut butters?|almonds?|walnuts?|cashews?|pecans?|hazelnuts?|filberts?|pistachios?|brazil nuts?|macadamias?|pine nuts?|peanuts?(?: butter)?|trail mix", "chia(?: seeds?)?|flax(?:seeds?)?|ground flax|linseeds?|sesame(?: seeds?| oil)?|tahini|pumpkin seeds?|pepitas?|sunflower seeds?|hemp(?: seeds?| hearts)?", "beans?|chickpeas?|garbanzos?|hummus|falafel|lentils?|dal|dhal|split peas?|edamame|soy(?:beans?| milk| protein)?|tofu|tempeh|mung(?: beans?| bean noodles?)?|bean noodles?|bean pasta|lentil pasta|chickpea pasta|edamame (?:noodles?|pasta)", "chocolate|cacao|cocoa"], "ok": ["green beans?|string beans?|wax beans?|coffee beans?|vanilla beans?|cocoa butter|nut[- ]free|peanut[- ]free"]}, "medicines": {"name": "Medicine and food warnings", "avoid": [], "ok": []}};
+  var PACKS = {"blood_sugar": {"name": "Blood sugar", "avoid": ["(?<!baking |club )sodas?(?! water)|soft drinks?|sweet tea|energy drinks?|sports drinks?|colas?|lemonade"], "ok": ["sweet potato(?:es)?|blood sugars?|sugar[- ]free|no added sugar|unsweetened"]}, "low_mold": {"name": "Low-mold, Tier 1", "avoid": ["mushrooms?|shiitakes?|portobellos?|cremini|morels?|chanterelles?", "yeast|nutritional yeast|brewer'?s yeast", "vinegar|balsamic|vinaigrettes?|ketchup|bbq sauce|barbecue sauce|hot sauce|sriracha|worcestershire", "pickles?|pickled|relish|capers|sauerkraut|kimchi", "aged cheeses?|cheddar|parmesan|parmigiano|pecorino|romano|gouda|swiss cheese|gruy[e\u00e8]re|brie|camembert|blue cheese|bleu cheese|gorgonzola|roquefort|manchego|provolone|asiago|havarti|colby|monterey jack|pepper jack", "peanuts?(?: butter| oil)?|groundnuts?|pistachios?", "corn(?: tortillas?| chips| syrup| starch| flour| oil)?|cornmeal|cornstarch|polenta|grits|popcorn|masa|hominy|tortilla chips", "dried fruits?|prunes?|raisins?|dates(?! syrup| sugar)|craisins?|fruit leather", "alcohol|wine|beer|liquor|vodka|whiske?y|rum|tequila|cocktails?|sake|hard cider|cider|mead|kombucha|kvass", "brown sugar|cane sugar|coconut sugar|powdered sugar|sugar|honey|maple syrup|molasses|corn syrup|candy|candies|syrup|frosting|icing|jam|jelly|caramel|dessert|ice cream|sorbet|(?<!baking |club )sodas?(?! water)|sweetened", "bread|breadcrumbs|bagels?|rolls?|buns?|pizza|baked goods|pastr(?:y|ies)|muffins?|cakes?|cookies?|croissants?|biscuits?|donuts?|doughnuts?|white rice|crackers?|pretzels?", "(?<!sweet )potato(?:es)?|french fries|fries|potato chips", "grapes?|cantaloupes?", "fruit juices?|juices?|black tea|oolong"], "ok": ["cream cheese|fresh mozzarella|black pepper"]}, "mold_tier2": {"name": "Low-mold, Tier 2 (stricter, draft)", "avoid": ["fruits?|apples?|bananas?|berr(?:y|ies)|raspberr(?:y|ies)|blackberr(?:y|ies)|blueberr(?:y|ies)|strawberr(?:y|ies)|kiwis?|persimmons?|oranges?|mangos?|mangoes|pears?|cherr(?:y|ies)|melons?|plums?|peach(?:es)?|apricots?|pineapples?|cranberr(?:y|ies)|grapefruits?|grapes?", "sweet potato(?:es)?|yams?|winter squash|butternut|acorn squash|kabocha|delicata|pumpkins?|beets?|green peas|english peas|garden peas|parsnips?|plantains?|corn", "quinoa|buckwheat|groats|kasha|rice|oats?|oatmeal|granola|millet|amaranth|sorghum|teff|barley|wheat|grains?|pasta|noodles?|flour|cereal|tortillas?", "fermented|kimchi|sauerkraut|miso|tempeh|natto|kefir|kombucha", "walnuts?|pecans?|cashews?|hazelnuts?|macadamias?|almonds?|pine nuts?|nuts", "ketchup|bbq sauce|barbecue sauce|relish|mustard|hot sauce|salad dressings?|dressings?|chutney|teriyaki|sweet chili sauce", "sour cream|buttermilk|cr[e\u00e8]me fra[i\u00ee]che"], "ok": ["plain yogh?urts?|yogh?urts?"]}, "gluten_free": {"name": "Gluten-free", "avoid": ["wheat|barley|rye|spelt|farro|semolina|couscous|bulgur|seitan|malt(?:ed)?|durum"], "ok": ["gluten[- ]free|buckwheat"]}, "low_arginine": {"name": "Low-arginine for cold sores / HSV", "avoid": ["nuts?|nut butters?|almonds?|walnuts?|cashews?|pecans?|hazelnuts?|filberts?|pistachios?|brazil nuts?|macadamias?|pine nuts?|peanuts?(?: butter)?|trail mix", "chia(?: seeds?)?|flax(?:seeds?)?|ground flax|linseeds?|sesame(?: seeds?| oil)?|tahini|pumpkin seeds?|pepitas?|sunflower seeds?|hemp(?: seeds?| hearts)?", "beans?|chickpeas?|garbanzos?|hummus|falafel|lentils?|dal|dhal|split peas?|edamame|soy(?:beans?| milk| protein)?|tofu|tempeh|mung(?: beans?| bean noodles?)?|bean noodles?|bean pasta|lentil pasta|chickpea pasta|edamame (?:noodles?|pasta)", "chocolate|cacao|cocoa"], "ok": ["green beans?|string beans?|wax beans?|coffee beans?|vanilla beans?|cocoa butter|nut[- ]free|peanut[- ]free"]}, "medicines": {"name": "Medicine and food warnings", "avoid": [], "ok": []}};
   // Quick picks for a person's rules: [id, name, pattern, sources]. Patterns are matched whole-word, any case.
   var PRESETS = [
     ["hot","Chili and hot spice","jalape(?:n|ñ)os?|serranos?|habaneros?|poblanos?|anaheims?|cayenne|chipotles?|chil(?:e|i|ies|is|es)(?: powder| flakes| oil| sauce| crisp)?|red pepper flakes|crushed red pepper|pepper flakes|hot sauces?|sriracha|harissa|gochujang|sambal|hot peppers?|hot curry|wasabi|horseradish",[]],
@@ -240,7 +360,7 @@ var HH = (function(){
     ["shellfish","Shellfish","shellfish|shrimps?|prawns?|crabs?|lobsters?|crawfish|crayfish|scallops?|clams?|mussels?|oysters?",["fda-allergens"]],
     ["sesame","Sesame","sesame|tahini|hummus|halva|za.?atar",["fda-allergens"]]
   ];
-  var LEVELS = {avoid:"Avoid", limit:"Limit", ask:"Ask first"};
+  var LEVELS = {avoid:"Avoid", limit:"Keep occasional", ask:"Ask first"};
 
   function ymd(d){ return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); }
   function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
@@ -495,7 +615,7 @@ var HHUI = (function(){
       +'<label>What they add on their own plate<input type="text" id="hh-t-adds" maxlength="200" value="'+esc(p?p.adds:"")+'" placeholder="e.g. potatoes or rice"></label></div>'
       +'<div><b>Leave out of shared pots</b>'+presetBoxes(f)+'</div>'
       +'<label>Other foods to leave out<input type="text" id="hh-t-avoid" value="'+esc(f.avoid||"")+'" placeholder="Commas between, e.g. mushrooms, olives"></label>'
-      +'<label>Foods to keep small<input type="text" id="hh-t-limit" value="'+esc(f.limit||"")+'" placeholder="Commas between"></label>'
+      +'<label>Foods to keep occasional<input type="text" id="hh-t-limit" value="'+esc(f.limit||"")+'" placeholder="Commas between"></label>'
       +'<label class="inline"><input type="checkbox" id="hh-t-ok"'+(p&&p.ok?" checked":"")+'> They said it\'s OK to keep their food rules on this device</label>'
       +'<div class="chips"><button class="btn" data-hh-tsave="'+(p?p.id:"")+'">Save</button><button class="btn ghost" data-hh-cancel>Cancel</button></div></section>';
   }
@@ -705,11 +825,11 @@ function defaultRules(){
     extra:[], ok:[], packs:["medicines"], breaks:[]};
 }
 /* Starter food lists live in the meal checker (STARTER_PACKS). Drafts until a clinician reviews them. */
-const PACKS = [["blood_sugar","Blood sugar","Sweets, sweet drinks, fast starches"],["low_mold","Low-mold","Aged cheese, vinegar, fermented and mold-prone foods"],["gluten_free","Gluten-free","Wheat, barley, rye and hidden wheat"],["low_arginine","Low-arginine for cold sores / HSV","Nuts, seeds, beans, soy, chocolate"],["medicines","Medicine and food warnings","Grapefruit, vitamin K greens, licorice, tyramine"]];
+const PACKS = [["blood_sugar","Blood sugar","Sweets, sweet drinks, fast starches"],["low_mold","Low-mold, Tier 1","Mushrooms, yeast, bread and baked goods, sweets, corn, potatoes, vinegar, aged cheese, peanuts, dried fruit, alcohol"],["mold_tier2","Low-mold, Tier 2 (stricter)","Adds all fruit, starchy vegetables, all grains, fermented foods, shelled nuts, condiments, soured milk"],["gluten_free","Gluten-free","Wheat, barley, rye and hidden wheat"],["low_arginine","Low-arginine for cold sores / HSV","Nuts, seeds, beans, soy, chocolate"],["medicines","Medicine and food warnings","Grapefruit, vitamin K greens, licorice, tyramine"]];
 /* ---------- Food breaks ----------
    A break is a short-term avoid list with an end date: a starter list, a food group, or any food you type.
    The meal checker and pantry read rules.breaks too. Planned meals that clash can be swapped, and come back when the break ends. */
-const PACK_PATS = {"blood_sugar": {"name": "Blood sugar", "avoid": ["sodas?|soft drinks?|sweet tea|energy drinks?|sports drinks?|colas?|lemonade"], "ok": ["sweet potato(?:es)?|blood sugars?|sugar[- ]free|no added sugar|unsweetened"]}, "low_mold": {"name": "Low-mold", "avoid": ["mushrooms?|shiitakes?|portobellos?|cremini|morels?|chanterelles?", "yeast|nutritional yeast|brewer'?s yeast", "vinegar|balsamic|vinaigrettes?|ketchup|bbq sauce|barbecue sauce|hot sauce|sriracha|worcestershire", "pickles?|pickled|relish|capers|sauerkraut|kimchi", "aged cheeses?|cheddar|parmesan|parmigiano|pecorino|romano|gouda|swiss cheese|gruy[e\u00e8]re|brie|camembert|blue cheese|bleu cheese|gorgonzola|roquefort|manchego|provolone|asiago|havarti|colby|monterey jack|pepper jack", "peanuts?(?: butter| oil)?|groundnuts?|pistachios?", "corn(?: tortillas?| chips| syrup| starch| flour| oil)?|cornmeal|cornstarch|polenta|grits|popcorn|masa|hominy|tortilla chips", "dried fruits?|prunes?|raisins?|dates(?! syrup| sugar)|craisins?|fruit leather", "alcohol|wine|beer|liquor|vodka|whiske?y|rum|tequila|cocktails?|sake|hard cider|cider|mead|kombucha|kvass"], "ok": ["cream cheese|fresh mozzarella|black pepper"]}, "gluten_free": {"name": "Gluten-free", "avoid": ["wheat|barley|rye|spelt|farro|semolina|couscous|bulgur|seitan|malt(?:ed)?|durum"], "ok": ["gluten[- ]free|buckwheat"]}, "low_arginine": {"name": "Low-arginine for cold sores / HSV", "avoid": ["nuts?|nut butters?|almonds?|walnuts?|cashews?|pecans?|hazelnuts?|filberts?|pistachios?|brazil nuts?|macadamias?|pine nuts?|peanuts?(?: butter)?|trail mix", "chia(?: seeds?)?|flax(?:seeds?)?|ground flax|linseeds?|sesame(?: seeds?| oil)?|tahini|pumpkin seeds?|pepitas?|sunflower seeds?|hemp(?: seeds?| hearts)?", "beans?|chickpeas?|garbanzos?|hummus|falafel|lentils?|dal|dhal|split peas?|edamame|soy(?:beans?| milk| protein)?|tofu|tempeh|mung(?: beans?| bean noodles?)?|bean noodles?|bean pasta|lentil pasta|chickpea pasta|edamame (?:noodles?|pasta)", "chocolate|cacao|cocoa"], "ok": ["green beans?|string beans?|wax beans?|coffee beans?|vanilla beans?|cocoa butter|nut[- ]free|peanut[- ]free"]}, "medicines": {"name": "Medicine and food warnings", "avoid": [], "ok": []}};   // filled in at build time from the meal checker's starter lists: {id:{name, avoid:[...], ok:[...]}}
+const PACK_PATS = {"blood_sugar": {"name": "Blood sugar", "avoid": ["(?<!baking |club )sodas?(?! water)|soft drinks?|sweet tea|energy drinks?|sports drinks?|colas?|lemonade"], "ok": ["sweet potato(?:es)?|blood sugars?|sugar[- ]free|no added sugar|unsweetened"]}, "low_mold": {"name": "Low-mold, Tier 1", "avoid": ["mushrooms?|shiitakes?|portobellos?|cremini|morels?|chanterelles?", "yeast|nutritional yeast|brewer'?s yeast", "vinegar|balsamic|vinaigrettes?|ketchup|bbq sauce|barbecue sauce|hot sauce|sriracha|worcestershire", "pickles?|pickled|relish|capers|sauerkraut|kimchi", "aged cheeses?|cheddar|parmesan|parmigiano|pecorino|romano|gouda|swiss cheese|gruy[e\u00e8]re|brie|camembert|blue cheese|bleu cheese|gorgonzola|roquefort|manchego|provolone|asiago|havarti|colby|monterey jack|pepper jack", "peanuts?(?: butter| oil)?|groundnuts?|pistachios?", "corn(?: tortillas?| chips| syrup| starch| flour| oil)?|cornmeal|cornstarch|polenta|grits|popcorn|masa|hominy|tortilla chips", "dried fruits?|prunes?|raisins?|dates(?! syrup| sugar)|craisins?|fruit leather", "alcohol|wine|beer|liquor|vodka|whiske?y|rum|tequila|cocktails?|sake|hard cider|cider|mead|kombucha|kvass", "brown sugar|cane sugar|coconut sugar|powdered sugar|sugar|honey|maple syrup|molasses|corn syrup|candy|candies|syrup|frosting|icing|jam|jelly|caramel|dessert|ice cream|sorbet|(?<!baking |club )sodas?(?! water)|sweetened", "bread|breadcrumbs|bagels?|rolls?|buns?|pizza|baked goods|pastr(?:y|ies)|muffins?|cakes?|cookies?|croissants?|biscuits?|donuts?|doughnuts?|white rice|crackers?|pretzels?", "(?<!sweet )potato(?:es)?|french fries|fries|potato chips", "grapes?|cantaloupes?", "fruit juices?|juices?|black tea|oolong"], "ok": ["cream cheese|fresh mozzarella|black pepper"]}, "mold_tier2": {"name": "Low-mold, Tier 2 (stricter, draft)", "avoid": ["fruits?|apples?|bananas?|berr(?:y|ies)|raspberr(?:y|ies)|blackberr(?:y|ies)|blueberr(?:y|ies)|strawberr(?:y|ies)|kiwis?|persimmons?|oranges?|mangos?|mangoes|pears?|cherr(?:y|ies)|melons?|plums?|peach(?:es)?|apricots?|pineapples?|cranberr(?:y|ies)|grapefruits?|grapes?", "sweet potato(?:es)?|yams?|winter squash|butternut|acorn squash|kabocha|delicata|pumpkins?|beets?|green peas|english peas|garden peas|parsnips?|plantains?|corn", "quinoa|buckwheat|groats|kasha|rice|oats?|oatmeal|granola|millet|amaranth|sorghum|teff|barley|wheat|grains?|pasta|noodles?|flour|cereal|tortillas?", "fermented|kimchi|sauerkraut|miso|tempeh|natto|kefir|kombucha", "walnuts?|pecans?|cashews?|hazelnuts?|macadamias?|almonds?|pine nuts?|nuts", "ketchup|bbq sauce|barbecue sauce|relish|mustard|hot sauce|salad dressings?|dressings?|chutney|teriyaki|sweet chili sauce", "sour cream|buttermilk|cr[e\u00e8]me fra[i\u00ee]che"], "ok": ["plain yogh?urts?|yogh?urts?"]}, "gluten_free": {"name": "Gluten-free", "avoid": ["wheat|barley|rye|spelt|farro|semolina|couscous|bulgur|seitan|malt(?:ed)?|durum"], "ok": ["gluten[- ]free|buckwheat"]}, "low_arginine": {"name": "Low-arginine for cold sores / HSV", "avoid": ["nuts?|nut butters?|almonds?|walnuts?|cashews?|pecans?|hazelnuts?|filberts?|pistachios?|brazil nuts?|macadamias?|pine nuts?|peanuts?(?: butter)?|trail mix", "chia(?: seeds?)?|flax(?:seeds?)?|ground flax|linseeds?|sesame(?: seeds?| oil)?|tahini|pumpkin seeds?|pepitas?|sunflower seeds?|hemp(?: seeds?| hearts)?", "beans?|chickpeas?|garbanzos?|hummus|falafel|lentils?|dal|dhal|split peas?|edamame|soy(?:beans?| milk| protein)?|tofu|tempeh|mung(?: beans?| bean noodles?)?|bean noodles?|bean pasta|lentil pasta|chickpea pasta|edamame (?:noodles?|pasta)", "chocolate|cacao|cocoa"], "ok": ["green beans?|string beans?|wax beans?|coffee beans?|vanilla beans?|cocoa butter|nut[- ]free|peanut[- ]free"]}, "medicines": {"name": "Medicine and food warnings", "avoid": [], "ok": []}};   // filled in at build time from the meal checker's starter lists: {id:{name, avoid:[...], ok:[...]}}
 /* Food groups for typed foods. The app has no AI, so a typed word is matched against these names first
    ("eggs", "dairy", "nuts"...). Anything else is flagged as typed, plus its plural. [id, name, typed names, pattern, sources] */
 const FOOD_GROUPS = [
@@ -1147,13 +1267,13 @@ function itemsFor(d, plain){
     if(!ts.length){ const n=Math.max(1,Math.min(4,Number(s.perDay)||1)); for(let k=1;k<=n;k++) add({id:"supp:"+s.id+(n>1?":n"+k:""), time:null, kind:"supp", title:s.name+(n>1?" ("+k+" of "+n+")":""), detail, pending:s.pending}); continue; }
     ts.forEach(t=>add({id:"supp:"+s.id+":"+t, time:t, kind:"supp", title:s.name, detail, pending:s.pending, suppId:s.id, binder:!!s.binder, where:"home"}));
   }
-  const wk = S.week[dow]||{ids:{}}, ids = wk.ids||{};
+  const wk = S.week[dow]||{ids:{}}, ids = Object.assign({}, wk.ids||{}, pfIds(d));
   const r = k=>recipe(ids[k]);
   if(S.on.meals){
     const b=r("b"), l=r("l"), dn=r("d");
     if(b) add({id:"meal:b", time:parseTime(T.breakfast), kind:"meal", title:"Breakfast: "+b.n, detail:b.d});
-    if(l) add({id:"meal:l", time:parseTime(T.lunch), kind:"meal", title:"Lunch: "+l.n, detail:l.d});
-    if(dn) add({id:"meal:d", time:parseTime(T.dinner), kind:"meal", title:"Dinner: "+dn.n, detail:[dn.you?"You add: "+dn.you+".":"", dn.others?"Others add: "+dn.others+".":"", householdNote(dn.n+" "+(dn.d||"")), wk.note||""].filter(Boolean).join(" ")});
+    if(l) add({id:"meal:l", time:parseTime(T.lunch), kind:"meal", title:"Lunch: "+l.n, detail:[ymd(d)>=ymd(new Date())?pfNote(ids.l):"", l.d].filter(Boolean).join(" ")});
+    if(dn) add({id:"meal:d", time:parseTime(T.dinner), kind:"meal", title:"Dinner: "+dn.n, detail:[ymd(d)>=ymd(new Date())?pfNote(ids.d):"", dn.you?"You add: "+dn.you+".":"", dn.others?"Others add: "+dn.others+".":"", householdNote(dn.n+" "+(dn.d||"")), wk.note||""].filter(Boolean).join(" ")});
   }
   if(S.on.snack && r("s")) add({id:"snack", time:parseTime(T.snack), kind:"habit", title:"Snack: "+r("s").n, detail:r("s").d});
   const RH = S.rhythm||{};
@@ -1418,6 +1538,7 @@ function renderDay(offset){
   let h = `<div class="stack">${offset===0?setupNudge()+waterPanel(lg, wg)+nudgePanel():""}${brkHtml}${simple?"":head}`;
   if(next) h += `<div class="next"><b>Next: ${niceTime(next.time)}</b> · ${esc(next.title)}</div>`;
   if(warns.length) h += `<details class="warnbox"><summary><b>Spacing check: ${warns.length} ${warns.length===1?"thing is":"things are"} too close together.</b> Tap for more.</summary><p style="margin:6px 0 0">Your rule keeps fiber and binder supplements at least ${Math.round((Number(S.rules.spacingMin)||120)/6)/10} hours from medicines and other supplements.</p><ul style="margin:6px 0 0;padding-left:20px">${warns.map(w=>`<li>${esc(w)}</li>`).join("")}</ul></details>`;
+  if(offset>=0) h += pfPanelHtml();
   h += `<section class="panel"><h2>${offset===0?"Today's checklist":"Tomorrow"}</h2><ol class="day">`;
   for(const it of timed){
     const done = !!lg.done[it.id], ms0 = (lg.missed||{})[it.id], ms = ms0 && !ms0.undone ? ms0 : null;
@@ -1430,6 +1551,7 @@ function renderDay(offset){
       ${offset===0&&!done&&!ms&&missable(it)?`<button class="linkbtn" data-miss="${esc(it.id)}" data-day="${key}" style="margin-right:14px">Missed it</button>`:""}${it.kind==="supp"||it.kind==="routine"||it.kind==="meal"?`<button class="linkbtn" data-noteabout="${esc(it.kind==="meal"?it.title.replace(/^[^:]+: /,""):it.title)}">Add a note</button>`:""}</div></li>`;
   }
   h += `</ol></section>`;
+  if(offset===0 && typeof backupNudge==="function") h += backupNudge();
   if(offset===0) h += `<section class="panel stack" style="gap:8px">${ateListHtml(key)||"<b>Meals eaten</b><small class=\"muted\">Nothing logged yet today.</small>"}<div><button class="btn" data-liteeat="1">Log what I ate</button></div></section>`;
   if(offset===0) h += prnHtml(key, lg) + liteSetWhenHtml();
   if(untimed.length){
@@ -1448,8 +1570,9 @@ function renderDay(offset){
 
 /* ---------- More: everything that isn't today, as big tiles ---------- */
 const MORE_TILES = [["diagnoses","My diagnoses","Add a diagnosis any time"],["supps","Supplements & routine","What you take and when"],["week","Meals & freezer","The week's meals"],["notes","Notes","Notes and questions"],["labs","Labs & visits","Results and visits"],
-  ["lookback","Look back","Last 7 to 30 days, printable"],["visit","For my visit","Summary to print or send"],["household","Household","People you share meals with, food cards"],["rules","My rules","Limits, food lists, food breaks"],["settings","Times & reminders","Times, water, rhythm, backups"],["phone","Phone shortcuts","One-tap buttons, reminders, backups"]];
+  ["lookback","Look back","Last 7 to 30 days, printable"],["visit","For my visit","Summary to print or send"],["since","Since my last visit","What I actually did: supplements, routine, food"],["household","Household","People you share meals with, food cards"],["rules","My rules","Limits, food lists, food breaks"],["settings","Times & reminders","Times, water, rhythm, backups"],["phone","Phone shortcuts","One-tap buttons, reminders, backups"]];
 MORE_TILES.unshift(["setup","Setup guide","Answer a few questions to fit the app to you"]);
+MORE_TILES.push(["ai","Your own AI (optional)","Use Claude, ChatGPT or Gemini if you want. Off until you turn it on"]);
 const SOURCES_LINK = ' (see the <a href="sources.html">Sources page</a>)';
 /* ---------- My diagnoses ----------
    Add a diagnosis any time. Each one adds a food list to Foods to flag (every item can be turned off here or removed there)
@@ -1508,7 +1631,7 @@ function diagRow(key, name, on, toggleAttr, body){
   return `<details class="dgrow" data-dgkey="${key}" ${DIAG_OPEN.has(key)?"open":""}><summary><input type="checkbox" ${toggleAttr} ${on?"checked":""} aria-label="I have this: ${esc(name)}"><b>${esc(name)}</b><span class="muted dgmore">${DIAG_OPEN.has(key)?"less":"more"}</span></summary><div class="stack" style="gap:6px;margin:8px 0 4px 30px">${body}</div></details>`;
 }
 function renderDiagnoses(){
-  const lv = {avoid:"Avoid", limit:"Limit", ask:"Check first", note:"Note"};
+  const lv = {avoid:"Avoid", limit:"Keep occasional", ask:"Check first", note:"Note"};
   const rows = [...condRows(), ...Object.entries(allDiag()).map(([id,D])=>{ const on = diagOn(id), have = new Set((S.rules.extra||[]).filter(x=>x.diag===id).map(x=>x.dkey));
     const body = `<small class="muted">${esc(D.about)}</small>
       ${on?`<b>Foods it flags</b>${D.rules.map(([k,level,label,word,why])=>`<label class="inline" style="font-weight:400;align-items:flex-start"><input type="checkbox" data-diagrule="${id}:${k}" ${have.has(k)?"checked":""}> <span><b>${esc(label)}</b> <span class="chip ${level==="avoid"?"pending":"dusk"}">${lv[level]}</span><br><small class="muted">${esc(why)}</small></span></label>`).join("")}`
@@ -1533,6 +1656,7 @@ function renderDiagnoses(){
   </div>`;
 }
 view.addEventListener("toggle", e=>{ const d = e.target; if(!d.dataset || !d.dataset.dgkey) return; if(d.open) DIAG_OPEN.add(d.dataset.dgkey); else DIAG_OPEN.delete(d.dataset.dgkey); const m = d.querySelector(":scope > summary .dgmore"); if(m) m.textContent = d.open ? "less" : "more"; }, true);
+view.addEventListener("toggle",e=>{ const k = e.target.dataset && e.target.dataset.editopen; if(!k) return; if(e.target.open) EDIT_OPEN.add(k); else EDIT_OPEN.delete(k); }, true);
 /* ---- Lite view: just what's next, by what you're doing (ported from the personal app). ---- */
 const QM_DONE = {b:"meal:b", l:"meal:l", d:"meal:d", s:"snack"};
 /* Meals you save from Lite, so you can pick them again. */
@@ -1579,11 +1703,24 @@ function alertNow(title, body){
 }
 /* Quick tab: what you've eaten today, and a button to log more. */
 function quickMealHtml(key){ return `${ateListHtml(key)}<div><button class="btn" data-liteeat="1">Log what I ate</button></div>`; }
-const LITE_ANCHORS = [["wake","On waking"],["b","Breakfast"],["l","Lunch"],["s","Snack"],["d","Dinner"],["bed","Bedtime"]];
+const LITE_ANCHORS = [["wake","On waking"],["b","Breakfast"],["l","Lunch"],["s","Snack"],["sunset","Sunset"],["d","Dinner"],["bed","Bedtime"]];
+/* Sunset from your location (NOAA's sun equations). With no location set, it guesses from your time zone, so it can be off by half an hour. */
+function sunsetMins(d){
+  const L = S.loc||{}, lat = L.lat!=null ? Number(L.lat) : 40, lon = L.lon!=null ? Number(L.lon) : -d.getTimezoneOffset()/4;
+  const N = Math.round((Date.UTC(d.getFullYear(),d.getMonth(),d.getDate()) - Date.UTC(d.getFullYear(),0,1))/864e5)+1, g = 2*Math.PI/365*(N-1), R = Math.PI/180;
+  const eq = 229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
+  const dec = 0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);
+  const c = Math.cos(90.833*R)/(Math.cos(lat*R)*Math.cos(dec)) - Math.tan(lat*R)*Math.tan(dec);
+  if(c<-1 || c>1) return null;
+  const ha = Math.acos(c)/R, utc = 720 - 4*(lon - ha) - eq;
+  const offset = -new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12).getTimezoneOffset();
+  return Math.round(((utc + offset) % 1440 + 1440) % 1440);
+}
+const liteAt = (a, ev, d)=> a==="sunset" ? (()=>{ const m = sunsetMins(d); return m==null ? null : fromMins(m); })() : ev[a];
 const LITE_MEALS = [["b","Breakfast"],["l","Lunch"],["s","Snack"],["d","Dinner"]];
 const LITE_AFTER = [[-1,"1 h before"],[-0.5,"30 min before"],[0,"with it"],[0.5,"30 min after"],[1,"1 h after"],[2,"2 h after"],[3,"3 h after"]];
 /* "Before" can't wait for you to tap Eating now, so it counts down from the planned time of that meal (or bedtime) on the full app's schedule. */
-function litePlanned(a, d){ const t = a==="bed" ? parseTime((S.rhythm||{}).bed||"") : parseTime((S.times||{})[{b:"breakfast", l:"lunch", s:"snack", d:"dinner"}[a]]||""); return t ? mins(t) : null; }
+function litePlanned(a, d){ if(a==="sunset") return sunsetMins(d); const t = a==="bed" ? parseTime((S.rhythm||{}).bed||"") : parseTime((S.times||{})[{b:"breakfast", l:"lunch", s:"snack", d:"dinner"}[a]]||""); return t ? mins(t) : null; }
 const PANTRY_NAMES = Object.fromEntries(([["onion", "Onions", "produce"], ["garlic", "Garlic", "produce"], ["carrots", "Carrots", "produce"], ["celery", "Celery", "produce"], ["zucchini", "Zucchini", "produce"], ["spinach", "Spinach", "produce"], ["greens", "Cooking greens", "produce"], ["tomato", "Tomatoes", "produce"], ["cucumber", "Cucumbers", "produce"], ["sweetpotato", "Sweet potatoes", "produce"], ["butternut", "Winter squash", "produce"], ["lemon", "Lemons or limes", "produce"], ["herbs", "Fresh herbs", "produce"], ["apple", "Apples", "produce"], ["berries", "Berries, fresh or frozen", "produce"], ["broccoli", "Broccoli", "produce"], ["cauliflower", "Cauliflower", "produce"], ["cabbage", "Cabbage", "produce"], ["bellpepper", "Bell peppers", "produce"], ["mushrooms", "Mushrooms", "produce"], ["greenbeans", "Green beans", "produce"], ["lettuce", "Lettuce or salad greens", "produce"], ["potato", "Potatoes", "produce"], ["avocado", "Avocados", "produce"], ["banana", "Bananas", "produce"], ["frozenveg", "Frozen mixed vegetables", "produce"], ["peas", "Peas, frozen", "produce"], ["chicken", "Chicken breast or thigh", "meat"], ["turkey", "Ground turkey", "meat"], ["fish", "Fish fillets", "meat"], ["eggs", "Eggs", "meat"], ["beef", "Ground beef or bison", "meat"], ["pork", "Pork chops or tenderloin", "meat"], ["tofu", "Tofu or tempeh", "meat"], ["m_soup", "Chicken vegetable soup", "cooked"], ["m_chili", "Turkey and bean chili", "cooked"], ["m_shredded", "Shredded chicken", "cooked"], ["m_grain", "Cooked grain", "cooked"], ["m_roastveg", "Roasted vegetables", "cooked"], ["m_lentil", "Lentil soup", "cooked"], ["m_hbeggs", "Hard-boiled eggs", "cooked"], ["beans", "Canned beans", "pantry"], ["chickpeas", "Canned chickpeas", "pantry"], ["tomatocan", "Canned tomatoes", "pantry"], ["broth", "Chicken broth", "pantry"], ["grain", "Quinoa or brown rice (dry)", "pantry"], ["nutbutter", "Nut or seed butter", "pantry"], ["hummus", "Hummus", "pantry"], ["nuts", "Nuts", "pantry"], ["tea", "Herbal tea", "pantry"], ["lentils", "Lentils", "pantry"], ["oats", "Rolled oats", "pantry"], ["pasta", "Pasta or noodles", "pantry"], ["tuna", "Canned tuna or salmon", "pantry"], ["coconutmilk", "Canned coconut milk", "pantry"], ["salsa", "Salsa", "pantry"], ["seeds", "Seeds (chia, flax, pumpkin)", "pantry"], ["yogurt", "Plain yogurt", "dairy"], ["cheese", "Cheese", "dairy"], ["milk", "Milk or plant milk", "dairy"], ["butter", "Butter or ghee", "dairy"], ["tortillas", "Tortillas or wraps", "dairy"], ["salt", "Salt", "spice"], ["pepper", "Black pepper", "spice"], ["oliveoil", "Olive oil", "spice"], ["cumin", "Cumin", "spice"], ["oregano", "Oregano", "spice"], ["thyme", "Thyme", "spice"], ["bay", "Bay leaves", "spice"], ["paprika", "Paprika", "spice"], ["chilipowder", "Chili powder", "spice"], ["cinnamon", "Cinnamon", "spice"], ["soysauce", "Soy sauce or tamari", "spice"], ["vinegar", "Vinegar", "spice"], ["rice", "Rice", "others"], ["bread", "Bread", "others"]]).map(x=>[x[0], x[1]]));
 let LITE_SET_OPEN = false;
 let LITE = {eat:null, pick:{}, other:"", meal:"", edit:-1, time:"", day:""};
@@ -1598,7 +1735,10 @@ function liteMealOpts(slot){
   const opts = [...(S.myMeals||[]).filter(m=>m.t===slot).map(m=>[m.id, m.n+" (yours)"]), ...recipeOptions(slot)], seen = new Set(opts.map(o=>o[0]));
   const mine = opts.filter(o=>(S.myMeals||[]).some(m=>m.id===o[0])), rest = opts.filter(o=>!mine.includes(o));
   const other = (S.myMeals||[]).filter(m=>!seen.has(m.id) && (m.items||[]).length).map(m=>[m.id, m.n+" (yours, "+((LITE_MEALS.find(x=>x[0]===m.t)||[0,"other"])[1]).toLowerCase()+")"]);
-  return [...mine, ...rest, ...other];
+  const all = [...mine, ...rest, ...other], plan = pfDayIds(new Date())[slot], i = all.findIndex(o=>o[0]===plan);
+  if(i>0) all.unshift(all.splice(i,1)[0]);
+  if(i>=0) all[0] = [all[0][0], all[0][1]+" (planned)"];
+  return all;
 }
 function ateListHtml(key, panel){
   const lg = S.log[key]||{}, ate = lg.ate||[];
@@ -1623,31 +1763,55 @@ function pantryList(){
   return out.sort((a,b)=>(b.have-a.have) || a.n.localeCompare(b.n));
 }
 /* Today's supplements by moment. due = minutes after midnight once its moment has happened. */
+/* Where each item shows. Unset means the usual: supplements on Lite and Quick; routine steps on Lite when they have a moment or no clock time and aren't waiting on a provider, and not on Quick. */
+function showIn(x, where){
+  const v = x["in"+where]; if(v===true || v===false) return v;
+  const rt = !(S.supplements||[]).includes(x);
+  if(where==="Quick") return !rt;
+  return !rt || (!x.pending && (!!(x.whens||[]).length || !parseTimes(x.times).length));
+}
 function liteSupps(key){
   const d = parseYmd(key), lg = S.log[key]||{}, ev = lg.ev||{}, done = lg.lite||{}, fdone = lg.done||{}, out = [];
   const {timed, untimed} = itemsFor(d), full = [...timed, ...untimed];
-  for(const s of S.supplements){
+  const rts = (S.on && S.on.routine===false) ? [] : (S.routine||[]).filter(r=>r.active && dueOn(r,d) && showIn(r,"Lite"));
+  for(const s of [...S.supplements.filter(x=>showIn(x,"Lite")), ...rts]){
+    const rt = !S.supplements.includes(s), pre = rt ? "rt:" : "supp:";
     if(!s.active || s.asNeeded || !dueOn(s,d)) continue;
     const ws = s.whens||[], h = Number(s.afterH)||0, mine = [];
-    if(!ws.length) mine.push({s, a:"", k:s.id+"@any", due:null, h:0, done:!!done[s.id+"@any"]});
-    for(const a of ws){ const at = ev[a]; let due, hh = h;
+    const kp = (rt?"rt:":"")+s.id;
+    if(!ws.length){ const n = rt ? Math.max(1,Math.min(4,parseTimes(s.times).length||Number(s.perDay)||1)) : 1; for(let j=1;j<=n;j++){ const k = kp+"@any"+(j>1?j:""); mine.push({s, rt, a:"", k, due:null, h:0, done:!!done[k]}); } }
+    for(const a of ws){ const at = liteAt(a, ev, d); let due, hh = h;
       if(h<0 && a!=="wake"){ const pl = litePlanned(a, d); due = pl!=null ? pl+Math.round(h*60) : null; if(at) due = due==null ? mins(at) : Math.min(due, mins(at)); }
       else { if(h<0) hh = 0; due = at ? mins(at)+Math.round(hh*60) : null; }
-      mine.push({s, a, k:s.id+"@"+a, due, h:hh, done:!!done[s.id+"@"+a]}); }
+      mine.push({s, rt, a, k:kp+"@"+a, due, h:hh, done:!!done[kp+"@"+a]}); }
     /* Ticks on the full checklist count too: each one covers one more of today's doses, earliest first. */
-    const fi = full.filter(i=>i.id==="supp:"+s.id || i.id.startsWith("supp:"+s.id+":")), fd = fi.filter(i=>fdone[i.id]).length;
+    const fi = full.filter(i=>i.id===pre+s.id || i.id.startsWith(pre+s.id+":")), fd = fi.filter(i=>fdone[i.id]).length;
     let extra = (fi.length && fd===fi.length) ? mine.length : fd - mine.filter(x=>x.done).length;
     for(const x of mine) if(extra>0 && !x.done){ x.done = true; x.viaFull = true; extra--; }
     out.push(...mine);
   }
   return out;
 }
-function liteWhy(x){ return x.a ? (x.h ? (LITE_AFTER.find(v=>v[0]===x.h)||[0,Math.abs(x.h)+(x.h<0?" h before":" h after")])[1]+" "+liteName(x.a).toLowerCase()+(x.h<0&&x.due!=null?" (around "+niceTime(fromMins(x.due))+")":"") : (x.a==="wake"||x.a==="bed" ? liteName(x.a).toLowerCase() : "with "+liteName(x.a).toLowerCase())) : "any time today"; }
+/* The routine steps on Today that aren't on Lite (and their catch-ups), folded to one line. Ticks match Today. */
+let LITE_REST_OPEN = false;
+document.addEventListener("toggle", e=>{ const d = e.target; if(d && d.dataset && d.dataset.literest) LITE_REST_OPEN = d.open; }, true);
+function liteRestHtml(key){
+  if(typeof qRow!=="function") return "";
+  const {timed, untimed} = itemsFor(parseYmd(key)), lg = {done:(S.log[key]||{}).done||{}};
+  const rest = [...timed, ...untimed].filter(i=>{ if(i.kind!=="routine" || i.skip) return false;
+    const rid = i.routineId || ((/^rt:([^:]+)/.exec(i.id)||[])[1]), r = (S.routine||[]).find(x=>x.id===rid);
+    return r && !showIn(r,"Lite"); });
+  if(!rest.length) return "";
+  const left = rest.filter(i=>!lg.done[i.id]).length;
+  return `<details class="panel" data-literest="1" ${LITE_REST_OPEN?"open":""}><summary><b>Rest of today's routine</b> <small class="muted">${left?left+" left":"all done"}</small></summary><div class="qlist" style="margin-top:8px">${rest.map(i=>qRow(i,key,lg)).join("")}</div></details>`;
+}
+function liteWhy(x){ return x.a ? (x.h ? (LITE_AFTER.find(v=>v[0]===x.h)||[0,Math.abs(x.h)+(x.h<0?" h before":" h after")])[1]+" "+liteName(x.a).toLowerCase()+(x.h<0&&x.due!=null?" (around "+niceTime(fromMins(x.due))+")":"") : (x.a==="wake"||x.a==="bed" ? liteName(x.a).toLowerCase() : x.a==="sunset" ? "at sunset" : "with "+liteName(x.a).toLowerCase())) : "any time today"; }
 function liteIn(m){ const n = Math.max(0, m - liteNowM()), h = Math.floor(n/60); return "in "+(h?h+" h ":"")+(n%60)+" min"; }
 /* Also tick it off on the full checklist, so both views agree. */
 function liteMarkFull(key, sid){
   const lg = dayLog(key), {timed, untimed} = itemsFor(parseYmd(key));
-  const it = [...timed, ...untimed].find(i=>(i.id==="supp:"+sid || i.id.startsWith("supp:"+sid+":")) && !lg.done[i.id]);
+  const pre = sid.startsWith("rt:") ? "" : "supp:";
+  const it = [...timed, ...untimed].find(i=>(i.id===pre+sid || i.id.startsWith(pre+sid+":")) && !lg.done[i.id]);
   if(it) lg.done[it.id] = true;
 }
 function liteKitchen(key, on){
@@ -1655,24 +1819,27 @@ function liteKitchen(key, on){
   for(const i of [...timed, ...untimed]) if(i.id==="fastclose" || i.id.startsWith("rt:fast")){ if(on) lg.done[i.id] = true; else delete lg.done[i.id]; }
 }
 function liteRow(x, key, btn){
-  return `<div class="lrow"><div><b>${esc(x.s.name)}</b>${suppDose(x.s,new Date())?` <small class="muted">${esc(suppDose(x.s,new Date()))}</small>`:""}<br><small class="muted">${esc(liteWhy(x))}${x.due!=null&&x.due>liteNowM()?" · "+liteIn(x.due):""}</small></div>${btn?`<button class="btn" data-litedone="${esc(x.k)}" data-sid="${esc(x.s.id)}" data-day="${key}">Done</button>`:""}</div>`;
+  return `<div class="lrow"><div><b>${esc(x.s.name)}</b>${suppDose(x.s,new Date())?` <small class="muted">${esc(suppDose(x.s,new Date()))}</small>`:""}<br><small class="muted">${esc(liteWhy(x))}${x.due!=null&&x.due>liteNowM()?" · "+liteIn(x.due):""}</small></div>${btn?`<button class="btn" data-litedone="${esc(x.k)}" data-sid="${x.rt?"rt:":""}${esc(x.s.id)}" data-day="${key}">Done</button>`:""}</div>`;
 }
 /* The same "when" settings on Lite, Today and Quick. Full edits and removing live on Supplements & routine. */
 const LITE_ROW_OPEN = new Set();
 function liteWhenSummary(s){ const ws = s.whens||[]; if(!ws.length) return "not set (any time)"; const h = Number(s.afterH)||0;
   return ws.map(a=>liteName(a)).join(", ") + (h ? " · "+((LITE_AFTER.find(v=>v[0]===h)||[0,""])[1]) : ""); }
 document.addEventListener("toggle", e=>{ const d = e.target; if(d && d.dataset && d.dataset.sw){ if(d.open) LITE_ROW_OPEN.add(d.dataset.sw); else LITE_ROW_OPEN.delete(d.dataset.sw); } }, true);
-function liteSumRefresh(sid){ const s = S.supplements.find(x=>x.id===sid), el = document.querySelector(`[data-swsum="${CSS.escape(sid)}"]`); if(s && el) el.textContent = liteWhenSummary(s); }
+function liteSumRefresh(sid){ const s = S.supplements.find(x=>x.id===sid) || (S.routine||[]).find(x=>x.id===sid), el = document.querySelector(`[data-swsum="${CSS.escape(sid)}"]`); if(s && el) el.textContent = liteWhenSummary(s); }
+function liteFeelHtml(key){ return S.checkin ? checkinPanel(key, S.log[key]||{done:{}}) : ""; }
 function liteSetWhenHtml(){
-  return `<details class="panel" ${LITE_SET_OPEN?"open":""}><summary><b>Set when you take each one</b></summary>
-      <small class="muted">Pick the moments for each supplement. "After" waits that long after you tap the moment, for things like psyllium. "Before" a meal or bedtime counts down from the time planned for it in the full app, and moves up if you eat early.</small>
-      ${S.supplements.filter(s=>s.active&&!s.asNeeded).map(s=>`<details data-sw="${esc(s.id)}" ${LITE_ROW_OPEN.has(s.id)?"open":""} style="border-top:1px solid var(--line,#ddd);padding-top:8px"><summary><b>${esc(s.name)}</b> <small class="muted" data-swsum="${esc(s.id)}">${esc(liteWhenSummary(s))}</small></summary><div class="stack" style="gap:4px;margin-top:6px">
+  return `<details class="panel" ${LITE_SET_OPEN?"open":""}><summary><b>Set when you do each one</b></summary>
+      <small class="muted">Pick the moments for each supplement or routine step, like a walk on waking and at sunset. Routine steps with no moment and no clock time show under Today, whenever it happens. "After" waits that long after you tap the moment, for things like psyllium. "Before" a meal or bedtime counts down from the time planned for it in the full app, and moves up if you eat early.</small>
+      <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><small class="muted">Sunset today: about ${(()=>{ const m = sunsetMins(new Date()); return m==null?"not known":niceTime(fromMins(m)); })()}${S.loc&&S.loc.lat!=null?" (from your location)":" (a guess from your time zone)"}.</small> <button class="linkbtn" data-liteloc="1">${S.loc&&S.loc.lat!=null?"Update my location":"Use my location"}</button></div>
+      ${[...S.supplements.filter(s=>s.active&&!s.asNeeded), ...(S.routine||[]).filter(r=>r.active)].map(s=>`<details data-sw="${esc(s.id)}" ${LITE_ROW_OPEN.has(s.id)?"open":""} style="border-top:1px solid var(--line,#ddd);padding-top:8px"><summary><b>${esc(s.name)}</b> <small class="muted" data-swsum="${esc(s.id)}">${esc(liteWhenSummary(s))}</small></summary><div class="stack" style="gap:4px;margin-top:6px">
         <div class="chips" style="gap:4px 12px">${LITE_ANCHORS.map(([a,n])=>`<label class="inline" style="font-weight:400"><input type="checkbox" data-litewhen="${esc(s.id)}:${a}" ${(s.whens||[]).includes(a)?"checked":""}> ${n}</label>`).join("")}</div>
         <label class="inline" style="font-weight:400">Take it <select data-liteafter="${esc(s.id)}">${LITE_AFTER.map(([v,n])=>`<option value="${v}" ${(Number(s.afterH)||0)===v?"selected":""}>${n}</option>`).join("")}</select></label></div></details>`).join("")}
-      <div class="stack" style="gap:6px;border-top:1px solid var(--line,#ddd);padding-top:8px"><b>Add a supplement or powder</b>
+      <div class="stack" style="gap:6px;border-top:1px solid var(--line,#ddd);padding-top:8px"><b>Add a supplement, powder or routine step</b>
         <small class="muted">For something you take every day, like a fiber powder with lunch. Add it here, then tick when you take it.</small>
         <label>Name<input type="text" id="lite-sname" placeholder="e.g. Fiber powder"></label>
         <label>How much<input type="text" id="lite-sdose" placeholder="e.g. 1 scoop in water"></label>
+        <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="lite-srt"> It's a routine step, like a walk (not something you take)</label>
         <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" id="lite-sprn"> Only as needed (no reminders, log it with Took it)</label>
         <label class="inline" style="font-weight:400">Most a day, if there's a limit <input type="number" id="lite-smax" min="0" max="12" style="width:5em" placeholder="none"></label>
         <div><button class="btn" data-liteaddsupp="1">Add it</button></div></div>
@@ -1682,7 +1849,7 @@ function liteSetWhenHtml(){
 function renderLite(){
   const key = ymd(new Date()), lg = S.log[key]||{done:{}}, ev = lg.ev||{}, now = liteNowM();
   const all = liteSupps(key), open = all.filter(x=>!x.done);
-  const dueNow = open.filter(x=>x.due!=null && x.due<=now), soon = open.filter(x=>x.due!=null && x.due>now).sort((a,b)=>a.due-b.due), unset = open.filter(x=>!x.a);
+  const dueNow = open.filter(x=>x.due!=null && x.due<=now), soon = open.filter(x=>x.due!=null && x.due>now).sort((a,b)=>a.due-b.due), unset = open.filter(x=>!x.a && !x.rt), rtAny = open.filter(x=>!x.a && x.rt);
   const oz = waterOz(lg), goal = Number(waterGoalNow())||64;
   if(LITE.eat){
     const plist = pantryList(), picked = LITE.pick;
@@ -1705,7 +1872,7 @@ function renderLite(){
       </section></div>`;
     return;
   }
-  const evLine = [...LITE_ANCHORS, ["closed","Kitchen closed"]].filter(([a])=>ev[a]).map(([a,n])=>`<span class="chip">${esc(n)} ${niceTime(ev[a])} <button class="linkbtn" data-liteunev="${a}" aria-label="Clear ${esc(n)}">×</button></span>`).join(" ");
+  const evLine = [...LITE_ANCHORS, ["closed","Kitchen closed"]].filter(([a])=>ev[a]).map(([a,n])=>`<span class="chip">${esc(n)} <input type="time" class="evtime" data-liteevtime="${a}" value="${esc(ev[a])}" aria-label="${esc(n)} time, tap to change"> <button class="linkbtn" data-liteunev="${a}" aria-label="Undo ${esc(n)}" style="margin-left:6px;font-size:1.5rem;line-height:1;font-weight:700;min-width:32px;min-height:32px;padding:0 4px;text-decoration:none">×</button></span>`).join(" ");
   view.innerHTML = `<div class="stack lite">
     <section class="panel"><div class="lbig">
       ${ev.wake?"":`<button class="btn" data-liteev="wake">I'm up</button>`}
@@ -1713,15 +1880,19 @@ function renderLite(){
       ${ev.closed?"":`<button class="btn ghost" data-liteclosed="1">Done eating for today</button>`}
       ${ev.bed?"":`<button class="btn ghost" data-liteev="bed">Going to bed</button>`}
     </div>${evLine?`<div class="chips" style="gap:6px;margin-top:8px">${evLine}</div>`:""}</section>
+    ${typeof backupNudge==="function"?backupNudge():""}
     <section class="panel"><h2>${dueNow.length?"Take now":"Nothing due right now"}</h2>
       ${dueNow.map(x=>liteRow(x,key,true)).join("")}
       ${soon.length?`<h3 style="margin:8px 0 0">Coming up</h3>${soon.map(x=>liteRow(x,key,false)).join("")}`:""}
       ${!dueNow.length&&!soon.length?`<small class="muted">Tap I'm up or Eating now, and what goes with it shows here.</small>`:""}
     </section>
-    <section class="panel"><div class="lrow"><div><b>Water</b><br><small class="muted">${esc(Math.round(oz))} of ${esc(goal)} oz</small></div><button class="btn" data-wadd="8">+8 oz</button></div></section>
+    ${waterPanel(lg, waterGoalNow())}
+    ${liteFeelHtml(key)}
     ${prnHtml(key, lg)}
     ${ateListHtml(key, true)}
+    ${rtAny.length?`<section class="panel"><h2>Today, whenever it happens</h2>${rtAny.map(x=>liteRow(x,key,true)).join("")}</section>`:""}
     ${unset.length?`<details class="panel"><summary><b>Any time today (${unset.length})</b></summary>${unset.map(x=>liteRow(x,key,true)).join("")}</details>`:""}
+    ${liteRestHtml(key)}
     ${liteSetWhenHtml()}
     <details class="panel"><summary><b>Alerts while the app is open</b></summary>
       <label class="inline" style="font-weight:400"><input type="checkbox" data-alert="alertsOn" ${S.alertsOn===false?"":"checked"}> Show a banner when something comes due</label>
@@ -1730,7 +1901,6 @@ function renderLite(){
       <small class="muted">This only works while the app is open on screen. iPhone doesn't let web apps buzz, and the chime follows your ringer switch. If you allow notifications, iPhone also shows one at the top.</small>
     </details>
     ${typeof openOnHtml==="function"?`<div>${openOnHtml("lite")}</div>`:""}
-    <div class="chips" style="gap:8px;justify-content:center"><a class="btn ghost" href="pantry.html">Pantry</a></div>
   </div>`;
 }
 function liteAddFood(){
@@ -1742,9 +1912,12 @@ function liteAddFood(){
 }
 function liteClick(t){
   const key = LITE.day || (t.dataset && t.dataset.day) || ymd(new Date());
-  if(t.dataset.liteev){ const lg = dayLog(key); (lg.ev=lg.ev||{})[t.dataset.liteev] = fromMins(liteNowM()); save(); render(); toast(t.dataset.liteev==="wake"?"Good morning":"Good night"); return true; }
+  if(t.dataset.liteev){ const lg = dayLog(key); (lg.ev=lg.ev||{})[t.dataset.liteev] = fromMins(liteNowM()); save(); render(); toast((t.dataset.liteev==="wake"?"Good morning":"Good night")+". Wrong time? Tap the time under the buttons to change it, or × to undo."); return true; }
   if(t.dataset.liteclosed){ const lg = dayLog(key); (lg.ev=lg.ev||{}).closed = fromMins(liteNowM()); liteKitchen(key, true); save(); render(); toast("Kitchen closed. Ticked in the full app too."); return true; }
   if(t.dataset.liteunev){ const lg = dayLog(key); if(lg.ev) delete lg.ev[t.dataset.liteunev]; if(t.dataset.liteunev==="closed") liteKitchen(key, false); if(QM_DONE[t.dataset.liteunev] && !(lg.ate||[]).some(a=>a.m===t.dataset.liteunev)) delete lg.done[QM_DONE[t.dataset.liteunev]]; save(); render(); return true; }
+  if(t.dataset.liteloc){ if(!navigator.geolocation){ toast("This phone can't share its location"); return true; }
+    navigator.geolocation.getCurrentPosition(pos=>{ S.loc = {lat:Math.round(pos.coords.latitude*100)/100, lon:Math.round(pos.coords.longitude*100)/100}; LITE_SET_OPEN = true; save(); render(); LITE_SET_OPEN = false; toast("Sunset is now set for where you are"); },
+      ()=>toast("Couldn't get your location. Sunset stays a guess."), {timeout:15000, maximumAge:864e5}); return true; }
   if(t.dataset.liteeat){ const ev = (S.log[key]||{}).ev||{}; LITE = {eat:(LITE_MEALS.find(([m])=>!ev[m])||["s"])[0], pick:{}, other:"", meal:"", edit:-1, time:"", day:(key===ymd(new Date())?"":key)}; render(); window.scrollTo(0,0); return true; }
   if(t.dataset.liteslot){ LITE.eat = t.dataset.liteslot; if(LITE.meal && LITE.edit<0){ LITE.meal = ""; LITE.pick = {}; } LITE.other = (document.getElementById("lite-other")||{}).value||""; render(); return true; }
   const pk = t.closest && t.closest("[data-litepick]");
@@ -1764,6 +1937,8 @@ function liteClick(t){
   if(t.dataset.alerttest){ alertNow("Test alert", "This is how a due item looks"); return true; }
   if(t.dataset.liteaddsupp){ const g = id=>((document.getElementById(id)||{}).value||"").trim(), name = g("lite-sname");
     if(!name){ toast("Type a name first"); return true; }
+    if((document.getElementById("lite-srt")||{}).checked){ const id = "r"+Date.now(); (S.routine=S.routine||[]).push({id, name, how:g("lite-sdose"), times:"", days:[], active:true, pending:false, notes:"", where:"home", whens:[]});
+      LITE_ROW_OPEN.add(id); LITE_SET_OPEN = true; save(); render(); LITE_SET_OPEN = false; const el = document.querySelector(`[data-sw="${CSS.escape(id)}"]`); if(el) el.scrollIntoView({block:"center"}); toast("Added. Tick when you do it, like On waking or Sunset."); return true; }
     const prn = !!(document.getElementById("lite-sprn")||{}).checked, mx = Number(g("lite-smax"))||0;
     S.supplements.push(Object.assign({id:"s"+Date.now(), name, dose:g("lite-sdose"), times:"", how:"", binder:false, active:true, pending:false, notes:"", where:"home", whens:[]}, prn?{asNeeded:true, maxPerDay:mx||""}:{}));
     if(prn){ save(); render(); toast("Added. Tap Took it under As needed when you take it."); return true; }
@@ -1798,11 +1973,12 @@ function liteClick(t){
   return false;
 }
 function liteChange(t){
+  if(t.dataset.liteevtime){ const a = t.dataset.liteevtime, key = LITE.day || ymd(new Date()), lg = dayLog(key); if(!t.value) return true; (lg.ev=lg.ev||{})[a] = t.value; save(); render(); toast("Changed to "+niceTime(t.value)); return true; }
   if(t.dataset.alert){ S[t.dataset.alert] = t.checked; save(); return true; }
   if(t.dataset.liteq){ const v = Number(t.value); if(v>0) LITE.pick[t.dataset.liteq] = v; LITE.other = (document.getElementById("lite-other")||{}).value||""; render(); return true; }
-  if(t.dataset.litewhen){ const [sid,a] = t.dataset.litewhen.split(":"), s = S.supplements.find(x=>x.id===sid); if(!s) return true;
+  if(t.dataset.litewhen){ const [sid,a] = t.dataset.litewhen.split(":"), s = S.supplements.find(x=>x.id===sid) || (S.routine||[]).find(x=>x.id===sid); if(!s) return true;
     s.whens = (s.whens||[]).filter(x=>x!==a); if(t.checked) s.whens.push(a); s.whens.sort((x,y)=>LITE_ANCHORS.findIndex(v=>v[0]===x)-LITE_ANCHORS.findIndex(v=>v[0]===y)); save(); liteSumRefresh(sid); return true; }
-  if(t.dataset.liteafter){ const s = S.supplements.find(x=>x.id===t.dataset.liteafter); if(s){ s.afterH = Number(t.value)||0; save(); liteSumRefresh(s.id); } return true; }
+  if(t.dataset.liteafter){ const s = S.supplements.find(x=>x.id===t.dataset.liteafter) || (S.routine||[]).find(x=>x.id===t.dataset.liteafter); if(s){ s.afterH = Number(t.value)||0; save(); liteSumRefresh(s.id); } return true; }
   return false;
 }
 view.addEventListener("keydown", e=>{ if(e.target.id==="lite-other" && e.key==="Enter"){ e.preventDefault(); if(liteAddFood()){ render(); const o = document.getElementById("lite-other"); if(o) o.focus(); } } });
@@ -1961,6 +2137,50 @@ function visitSections(){
   secs.push(["My questions", (S.doctor||[]).filter(x=>x.status!=="answered").map(x=>x.text)]);
   return secs;
 }
+/* Since my last visit: what was actually done, from the day after the last saved visit (or the last 30 days) to today. No labs. */
+function sinceFrom(){
+  if(S.sinceFrom) return S.sinceFrom;
+  const v = (S.visits||[]).map(x=>x.date).filter(Boolean).sort().pop();
+  return v ? ymd(addDays(parseYmd(v),1)) : ymd(addDays(new Date(),-29));
+}
+function sinceSections(){
+  const today = parseYmd(ymd(new Date())), f = sinceFrom(), from = parseYmd(f > ymd(today) ? ymd(today) : f);
+  const n = Math.min(366, Math.round((today-from)/864e5)+1), rows = reportRows(n), used = rows.filter(r=>r.logged);
+  const tally = (list, pre, litePre)=> list.map(x=>{
+    let due = 0, did = 0, prn = 0;
+    for(const r of used){ const lg = S.log[r.key], done = lg.done||{}, lite = lg.lite||{};
+      const hit = Object.keys(done).some(k=>done[k] && (k===pre+x.id || k.startsWith(pre+x.id+":"))) || Object.keys(lite).some(k=>lite[k] && k.startsWith(litePre+x.id+"@"));
+      const p = (lg.prn||[]).filter(e=>e.id===x.id).length; prn += p;
+      if(x.asNeeded){ if(p) did++; continue; }
+      if(x.active && dueOn(x, r.d)) due++;
+      if(hit) did++; }
+    const line = x.asNeeded ? (prn ? `took it ${prn} time${prn>1?"s":""} (as needed)` : "not taken (as needed)") : (due ? `${did} of ${due} day${due===1?"":"s"}` : `${did} day${did===1?"":"s"}`)+(x.active?"":" (stopped now)");
+    return {x, did, line};
+  }).filter(t=>t.did || (t.x.active && !t.x.pending)).map(t=>t.x.name+": "+t.line);
+  const foods = {}, meals = {};
+  const mealName = id=> ((S.myMeals||[]).find(m=>m.id===id)||{}).n || (typeof liteRecipe==="function" && liteRecipe(id) ? liteRecipe(id).n : "");
+  for(const r of used) for(const a of (S.log[r.key].ate||[])){
+    if(a.meal){ const nm = mealName(a.meal); if(nm) meals[nm] = (meals[nm]||0)+1; }
+    else for(const it of a.items||[]){ const nm = it.n || (typeof liteItemName==="function" ? liteItemName(it.id) : ""); if(nm) foods[nm] = (foods[nm]||0)+1; } }
+  const top = o=>Object.entries(o).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([nm,c])=>nm+(c>1?" x "+c:""));
+  const secs = [
+    ["Summary", [`${shortDay(rows[0].d)} to ${shortDay(today)}. "Days" counts the days it was due and the app was used.`, ...summaryLines(summarize(rows)).filter(l=>!/^Checklist/.test(l))]],
+    ["Supplements and medicine", tally(S.supplements, "supp:", "")],
+    ["Routine", tally(S.routine||[], "rt:", "rt:")],
+    ["Meals I logged", top(meals)], ["Foods I logged", top(foods)],
+    ["Changes I made", (S.rulesLog||[]).filter(c=>c.date>=rows[0].key).map(c=>c.date+": "+c.what)],
+    ["Missed items and notes", rows.flatMap(r=>[...r.missed.map(m=>shortDay(r.d)+": missed "+m), ...r.notes.map(nt=>shortDay(r.d)+": "+nt)])]];
+  return {from:rows[0].key, secs};
+}
+function renderSince(){
+  const v = sinceSections();
+  view.innerHTML = `<div class="stack"><section class="panel" id="report"><h2>Since my last visit</h2>
+    <p class="muted noprint" style="margin:0">What you actually did, from what you ticked off and logged on this device. It starts the day after your last visit saved under Labs & visits${(S.visits||[]).length?"":" (none saved yet, so it shows the last 30 days)"}. Labs aren't included.</p>
+    <label class="inline noprint">From <input type="date" data-sincefrom="1" value="${esc(v.from)}"></label>
+    <div class="row noprint"><button class="btn" id="repPrint">Print or save as PDF</button><button class="btn ghost" id="snTxt">Download text</button><button class="btn ghost" id="snCopy">Copy</button></div>
+    <small class="muted">Prepared ${esc(new Date().toLocaleDateString())} with all systems you ${esc(APP_VERSION)}. Not medical advice.</small>
+    ${secsHtml(v.secs)}</section></div>`;
+}
 function renderVisit(){
   const secs = visitSections();
   view.innerHTML = `<div class="stack"><section class="panel" id="report"><h2>For my visit</h2>
@@ -1972,13 +2192,29 @@ function renderVisit(){
     <div class="noprint"><button class="btn ghost" id="vqAdd">Add question</button></div></section></div>`;
 }
 
+/* Supplements and routine fold into one line each (name, when, how often); tap to open and edit. Open ones stay open. */
+const EDIT_OPEN = new Set();
+/* Moments instead of clock times (the same settings as Lite's "Set when you do each one"). */
+function momentsHtml(x){
+  return `<div class="stack" style="gap:4px"><b>When, without a clock time</b>
+    <div class="chips" style="gap:4px 12px">${LITE_ANCHORS.map(([a,n])=>`<label style="display:inline-flex;gap:6px;align-items:center;font-weight:400;margin:0"><input type="checkbox" data-litewhen="${esc(x.id)}:${a}" ${(x.whens||[]).includes(a)?"checked":""}> ${n}</label>`).join("")}</div>
+    <label style="font-weight:400">Timing <select data-liteafter="${esc(x.id)}">${LITE_AFTER.map(([v,n])=>`<option value="${v}" ${(Number(x.afterH)||0)===v?"selected":""}>${n}</option>`).join("")}</select></label>
+    <small class="muted">Tick On waking, a meal, Sunset or Bedtime and Lite shows it when you tap that moment. Leave Times blank if you use these. With no moment and no time, it shows on Lite under Today, whenever it happens.</small></div>`;
+}
+function editSummary(x, extra, off){
+  const ts = parseTimes(x.times||""), n = Math.max(1, Math.min(4, Number(x.perDay)||1));
+  const when = ts.length ? ts.map(niceTime).join(", ") : (x.whens && x.whens.length && typeof liteWhenSummary==="function") ? liteWhenSummary(x) : (n>1 ? n+" times a day" : "No time set");
+  const often = x.alt ? "every other day" : (x.days&&x.days.length ? x.days.length+" days a week" : "");
+  const bits = [x.dose, when, often, extra].filter(Boolean).join(" · ");
+  return `<b>${esc(x.name||"(no name)")}</b>${off?` <span class="chip dusk">${esc(off)}</span>`:""}${x.pending?` <span class="chip pending">Waiting on provider</span>`:""}<br><small class="muted">${esc(bits)}</small>`;
+}
 function renderSupps(){
   let h = `<div class="stack"><section class="panel"><h2>Supplements and medicine</h2>
   <p class="muted" style="margin:0">Add what you take. Type times like <b>8:00, 6:30pm</b>. Or leave Times blank and pick how many times a day.</p>
   ${(w=>w.length?`<details class="warnbox"><summary><b>Spacing check: ${w.length} ${w.length===1?"thing is":"things are"} too close together.</b> Tap for more.</summary><ul style="margin:6px 0 0;padding-left:20px">${w.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`:"")(spacingWarnings())}`;
   S.supplements.forEach((s,i)=>{
     const bad = badTimes(s.times);
-    h += `<div class="supp">
+    h += `<details class="foldbox" data-editopen="s:${esc(s.id)}" ${EDIT_OPEN.has("s:"+s.id)?"open":""}><summary>${editSummary(s, s.asNeeded?"As needed"+(Number(s.maxPerDay)?", up to "+s.maxPerDay+" a day":""):"", s.active?"":"Not taking now")}</summary><div class="supp">
       <div class="grid2">
         <label>Name<input type="text" id="s-name-${i}" data-s="${i}" data-f="name" value="${esc(s.name)}"></label>
         <label>Dose<input type="text" id="s-dose-${i}" data-s="${i}" data-f="dose" value="${esc(s.dose)}" placeholder="e.g. 500 mg"></label>
@@ -1987,21 +2223,26 @@ function renderSupps(){
       </div>
       ${bad.length?`<div class="warnbox">Couldn't read: ${esc(bad.join(", "))}. Use a form like 8:00 or 6:30pm.</div>`:""}
       <label>Notes<input type="text" id="s-notes-${i}" data-s="${i}" data-f="notes" value="${esc(s.notes)}"></label>
+      ${momentsHtml(s)}
       ${freqHtml(s,i,"s")}
       <div class="row">
         <label class="inline"><input type="checkbox" data-s="${i}" data-f="asNeeded" ${s.asNeeded?"checked":""}> As needed (no reminders)</label>
         ${s.asNeeded?`<label class="inline">Most per day <input type="number" min="0" max="20" style="width:4.5em" data-s="${i}" data-f="maxPerDay" value="${esc(s.maxPerDay||"")}" placeholder="any"></label>`:""}
         <label class="inline"><input type="checkbox" data-s="${i}" data-f="binder" ${s.binder?"checked":""}> Fiber or binder (keep apart from others)</label>
         <label class="inline"><input type="checkbox" data-s="${i}" data-f="active" ${s.active?"checked":""}> Taking it now</label>
+        <label class="inline"><input type="checkbox" data-s="${i}" data-f="pending" ${s.pending?"checked":""}> Waiting on my provider</label>
+      </div><div class="row"><span class="muted">Show on:</span>
+        <label class="inline"><input type="checkbox" data-s="${i}" data-f="inLite" ${showIn(s,"Lite")?"checked":""}> Lite</label>
+        ${typeof renderQuick==="function"?`<label class="inline"><input type="checkbox" data-s="${i}" data-f="inQuick" ${showIn(s,"Quick")?"checked":""}> Quick</label>`:""}
         <button class="btn ghost" data-del="${i}">Remove</button>
-      </div></div>`;
+      </div></div></details>`;
   });
   h += `<div><button class="btn" id="addSupp">Add a supplement</button></div></section>`;
   h += `<section class="panel"><h2>Health routine</h2>
   <p class="muted" style="margin:0">Things you do for your health besides food, like walks, stretching or a sauna. Set how often (tick days, or leave all unticked for every day) and a time if you want a reminder.</p>`;
   (S.routine||[]).forEach((r,i)=>{
     const bad = badTimes(r.times);
-    h += `<div class="supp">
+    h += `<details class="foldbox" data-editopen="r:${esc(r.id)}" ${EDIT_OPEN.has("r:"+r.id)?"open":""}><summary>${editSummary(r, r.where==="town"?"In town":"", r.active?"":"Not doing now")}</summary><div class="supp">
       <div class="grid2">
         <label>Name<input type="text" id="r-name-${i}" data-r="${i}" data-f="name" value="${esc(r.name)}"></label>
         <label>Times<input type="text" id="r-times-${i}" data-r="${i}" data-f="times" value="${esc(r.times)}" placeholder="Not set"></label>
@@ -2009,12 +2250,17 @@ function renderSupps(){
       </div>
       <label>How<input type="text" id="r-how-${i}" data-r="${i}" data-f="how" value="${esc(r.how)}"></label>
       ${bad.length?`<div class="warnbox">Couldn't read: ${esc(bad.join(", "))}. Use a form like 8:00 or 6:30pm.</div>`:""}
+      ${momentsHtml(r)}
       ${freqHtml(r,i,"r")}
       <small class="muted">${esc(r.notes)}</small>
       <div class="row">
         <label class="inline"><input type="checkbox" data-r="${i}" data-f="active" ${r.active?"checked":""}> Doing it now</label>
+        <label class="inline"><input type="checkbox" data-r="${i}" data-f="pending" ${r.pending?"checked":""}> Waiting on my provider</label>
+      </div><div class="row"><span class="muted">Show on:</span>
+        <label class="inline"><input type="checkbox" data-r="${i}" data-f="inLite" ${showIn(r,"Lite")?"checked":""}> Lite</label>
+        ${typeof renderQuick==="function"?`<label class="inline"><input type="checkbox" data-r="${i}" data-f="inQuick" ${showIn(r,"Quick")?"checked":""}> Quick</label>`:""}
         <button class="btn ghost" data-rdel="${i}">Remove</button>
-      </div></div>`;
+      </div></div></details>`;
   });
   h += `<div><button class="btn" id="addRoutine">Add a routine step</button></div></section></div>`;
   view.innerHTML = h;
@@ -2264,7 +2510,7 @@ function breaksPanel(){
 }
 function renderRules(){
   const R = S.rules;
-  const lv = {avoid:"Avoid", limit:"Limit", ask:"Check first"};
+  const lv = {avoid:"Avoid", limit:"Keep occasional", ask:"Check first"};
   view.innerHTML = `<div class="stack">
   <section class="panel"><h2>My rules</h2>
     <p class="muted" style="margin:0">Small changes you can make yourself. The checklist, the pantry and shopping list, and the meal checker all use these. Only enter numbers your doctor, dietitian or nurse gave you. Blank means the rule is off.</p>
@@ -2281,10 +2527,10 @@ function renderRules(){
     <div class="chips" style="gap:8px 18px">${PACKS.map(([id,n,d])=>`<label class="inline" style="display:flex;gap:6px;align-items:flex-start;font-weight:400"><input type="checkbox" data-pack="${id}" ${(R.packs||[]).includes(id)?"checked":""}> <span><b>${n}</b> <small class="muted">(draft) ${d}</small></span></label>`).join("")}</div>
   </section>
   <section class="panel"><h2>Foods to flag</h2>
-    <p class="muted" style="margin:0">Add something new that bothers you, or something to keep small. These are checked along with any starter lists you turned on.</p>
+    <p class="muted" style="margin:0">Add something new that bothers you, or something to keep occasional. These are checked along with any starter lists you turned on.</p>
     ${(R.extra||[]).length?`<ol class="day">${R.extra.map((x,i)=>`<li><span class="t"><span class="chip ${x.level==="avoid"?"pending":x.level==="ask"?"dusk":""}">${lv[x.level]||x.level}</span></span><span></span><div class="item"><div class="title">${esc(x.label||x.word)}</div>${x.why?`<div class="detail">${esc(x.why)}</div>`:""}<button class="linkbtn" data-ruledel="extra:${i}">Remove</button></div></li>`).join("")}</ol>`:""}
     <div class="grid2"><label>Food or ingredient<input type="text" id="rx-word" placeholder="e.g. paprika"></label>
-      <label>What to do<select id="rx-level"><option value="avoid">Avoid</option><option value="limit">Limit</option><option value="ask">Check first</option></select></label></div>
+      <label>What to do<select id="rx-level"><option value="avoid">Avoid</option><option value="limit">Keep occasional</option><option value="ask">Check first</option></select></label></div>
     <label>Why (optional)<input type="text" id="rx-why" placeholder="e.g. flared my gut on 10/30"></label>
     <div><button class="btn" id="ruleAddExtra">Add to my list</button></div>
   </section>
@@ -2415,13 +2661,16 @@ function mountHousehold(){
 
 /* The bottom bar links here with #today or #more, so a home-screen app (no back button) can always get around. */
 /* Filled in at build time from changelog.json. APP_BUILD tells two builds of the same version apart. */
-const APP_VERSION = "0.27.1", APP_BUILD = "0.27.1-2026-11-28-307adc01", CHANGES = [{"v": "0.27.1", "date": "2026-11-28", "items": ["Set when you take each one: each supplement is its own folded row showing what it's set to."]}, {"v": "0.27.0", "date": "2026-11-28", "items": ["\"Set when you take each one\" is now the same folded panel on Today, Quick and Lite. To remove a supplement or change everything about it, the panel links to More, then Supplements & routine."]}, {"v": "0.26.1", "date": "2026-11-28", "items": ["Lite: \"Add a supplement or powder\" can mark it Only as needed, with a most-per-day limit."]}, {"v": "0.26.0", "date": "2026-11-28", "items": ["New Lite tab: big buttons for I'm up, Eating now, Done eating for today and Going to bed. Each supplement can be set for a moment (on waking, with a meal, at bedtime), a time after it (30 min to 3 h), or 30 min or 1 h before a meal or bedtime, counted from your planned meal times.", "Log what you ate from Lite, Today or Quick: pick a meal, or pantry foods with amounts (\u00bc, \u00bd and up), set the time, and save it as one of your meals to pick next time. Edit or remove what you logged.", "Ticks stay in step: supplements, meals and Kitchen closes ticked in one view show in the others.", "Alerts while the app is open: a banner and chime when something comes due, plus a notification if you allow them. Settings are on Lite.", "Start page: open the app on Quick or Lite (one or the other), set on those pages or in Phone settings.", "iPhone time pickers now save when you tap Done instead of closing after the first turn."]}, {"v": "0.25.0", "date": "2026-11-25", "items": ["Setup guide: the first page shows how long it takes (about 10 minutes). The Reminders step now also sets times for water, the evening treat, moving frozen meals to the fridge, and cook day, and explains the minutes-before alerts."]}, {"v": "0.24.0", "date": "2026-11-25", "items": ["Setup guide: new \"Your routine\" step. Tick common steps like walking, breath work, dry brushing, a sinus rinse or a sauna, or add your own. Each one gets how often (every day, some days or every other day), at home or in town, and times a day. A clock time is optional.", "Setup guide: medicines and supplements now ask how often, times a day, and \"only as needed\" with a most-per-day limit.", "Setup guide also covers: diagnoses like fatty liver plus your own, an evening check-in, walks after meals, a water goal, your frost months for \"local now\" in the pantry, and opening the app on Quick."]}, {"v": "0.23.0", "date": "2026-11-24", "items": ["My diagnoses lists every condition, including blood sugar, mold, celiac and HSV, as single lines you tap to open. Ticking one there turns its starter list on or off."]}, {"v": "0.22.0", "date": "2026-11-24", "items": ["My diagnoses: add your own diagnosis with its name, foods to avoid or limit, and questions for your doctor."]}, {"v": "0.21.0", "date": "2026-11-24", "items": ["New: My diagnoses, under More. Add or remove a diagnosis any time, not just in setup. Fatty liver (MASLD) is new: a draft food list (alcohol, sugary drinks, juice, added sugar, refined starches, fried and processed meat), each food can be turned off, plus questions for your doctor. Sources: NIDDK, AASLD 2023, EASL-EASD-EASO 2024."]}, {"v": "0.20.1", "date": "2026-11-24", "items": ["Pantry: move an item you added to a different section with the menu next to it."]}, {"v": "0.20.0", "date": "2026-11-24", "items": ["Pantry: \"local now\" follows the season where you live. Set your last spring and first fall frost months (or no frost), and change when each item counts as local. Sources: NOAA Climate.gov and Penn State Extension."]}, {"v": "0.19.0", "date": "2026-11-24", "items": ["Warning boxes are now one line you can tap to open: the home-screen data warning and the spacing check."]}, {"v": "0.18.1", "date": "2026-11-24", "items": ["Removed the Not confirmed yet box and its labels from supplements and the checklist. Taking it now is what turns a supplement on or off."]}, {"v": "0.18.0", "date": "2026-11-24", "items": ["As needed supplements: tick As needed on a supplement and it leaves your checklist and reminders. Tap Took it on Today or Quick to log the time. You can set a most per day and get a warning when you reach it."]}, {"v": "0.17.3", "date": "2026-11-24", "items": ["Supplements and routine: one Every day box instead of ticking each day. Untick it to pick days."]}, {"v": "0.17.2", "date": "2026-11-24", "items": ["Supplements no longer ask Where. They go with you, so their reminders use the at-home lead times."]}, {"v": "0.17.1", "date": "2026-11-24", "items": ["Phone: updates now show up the next time you open the app, instead of getting stuck on the old version."]}, {"v": "0.17.0", "date": "2026-11-24", "items": ["Phone: new setting to always open the app on Quick, with its one-tap buttons. It's on the Quick tab and under Phone shortcuts. If you leave the app for 5 minutes or more, it goes back to Quick."]}, {"v": "0.16.0", "date": "2026-11-24", "items": ["Every other day: pick the first day you take it, instead of it always starting the day you turned it on.", "How many times a day: take something 2, 3 or 4 times a day without picking clock times. Leave Times blank and it shows up that many times on your list to tick off."]}, {"v": "0.15.1", "date": "2026-10-23", "items": ["Setup guide: a tip on the food list and lab steps for getting the text out of a PDF or photo with an AI chat app, with a ready-made request to copy."]}, {"v": "0.15.0", "date": "2026-10-23", "items": ["Setup guide: already have a list of foods you avoid? Pick a text file or paste it, check what the app found, and add it all at once. Lines like Avoid:, Limit: and OK: sort the foods under them.", "Setup guide: the Lab results step can also read a text file of results."]}, {"v": "0.14.0", "date": "2026-10-23", "items": ["Setup guide: a new Lab results step. Paste the text of a lab report and the app picks out each test, result, unit and range for you to check before saving."]}, {"v": "0.13.0", "date": "2026-10-23", "items": ["New setup guide: a brand-new copy of the app opens with a few quick questions about what you're managing, foods you avoid, medicines, your day, who you cook for, your kitchen, your pantry and reminders. Every step can be skipped.", "Run the setup guide again any time from More, or from Times & reminders. It shows what's already set, so you only change what you want.", "Today shows a Finish setting up card if you leave the guide part way.", "Allergy picks like milk or eggs now catch dishes made from them (cheese, omelets) in the checker and pantry, and leave things like coconut milk alone.", "My rules has a What I'm managing line, which also goes on your visit summary."]}, {"v": "0.12.0", "date": "2026-10-23", "items": ["Meals: 34 more starter recipes, with stand-ins (any one of chicken, tofu, beef or pork, for example), so more meals fit what you have.", "Pantry: things you type in now count for the meals that use them. Salmon counts as fish, kale as cooking greens, brown rice as a grain.", "Meals I can make now counts meals you can make without buying anything, including ones that need a batch cook first.", "A spice or oil you haven't ticked no longer stops a meal from counting as ready. You can turn this off in the pantry.", "Meals that don't fit your food rules move to their own group and stay out of Fill. If one stand-in breaks a rule, another is used."]}, {"v": "0.11.0", "date": "2026-10-23", "items": ["Pantry: an edit button on items you added, to fix the name or fill in what a label photo missed."]}, {"v": "0.10.2", "date": "2026-10-23", "items": ["With the computer app and a second window or phone open, a change no longer gets lost after it says Saved. Changes from both are kept."]}, {"v": "0.10.1", "date": "2026-10-22", "items": ["With the computer app, a change typed just before closing the window or switching away is no longer lost."]}, {"v": "0.10.0", "date": "2026-10-22", "items": ["Backups: new Combine with a backup file, to bring a phone and a computer copy together without losing either.", "With the computer app, an old open window can no longer save over newer changes from another window or phone.", "Clearer warning: on an iPhone, removing the home-screen icon erases its data, so save a backup first."]}, {"v": "0.9.0", "date": "2026-10-22", "items": ["Labs: paste a whole lab report (or copy it from a photo or PDF with Live Text) and save many results at once.", "Pantry: items you add go into the right section (or pick one), and any item can be removed from your list.", "Grocery mode opens reliably from More and the bottom bar.", "Fiber: set the ramp start date on My rules; with no ramp, Today shows your fiber goal."]}, {"v": "0.8.0", "date": "2026-10-22", "items": ["Fix a meal: type a meal's ingredients and the meal checker suggests swaps, trims and adds that follow your lists and limits."]}, {"v": "0.7.0", "date": "2026-10-22", "items": ["A gentle check-in when a supplement or routine step hasn't been ticked off in a while: keep it, change how often, or pause it.", "Version number and this What's new list."]}, {"v": "0.6.0", "date": "2026-10-21", "items": ["Bottom bar on every page, so a home-screen app can always get around.", "Quick view and phone tap shortcuts.", "Installed copies now pick up new versions."]}, {"v": "0.5.0", "date": "2026-10-21", "items": ["Tap to add water (sizes you choose) and a simpler home page.", "Evening check-in: how did I feel today?", "Look back over 7 to 30 days, and a For my visit summary; both print and download.", "Grocery mode for the store.", "Automatic daily backups."]}, {"v": "0.4.0", "date": "2026-10-21", "items": ["Food breaks: take a break from a food until a date, with a low-arginine list for cold sores and HSV, common food groups, or any food you type. Planned meals can be swapped and come back after."]}, {"v": "0.3.0", "date": "2026-10-21", "items": ["Daily rhythm settings: wake and bed times, fasting window, walks after meals, food order, water goal by weight."]}, {"v": "0.2.0", "date": "2026-10-21", "items": ["Sources page; every food rule shows where it comes from."]}, {"v": "0.1.0", "date": "2026-10-21", "items": ["Daily checklist, pantry planner and meal checker that work offline. Starter food lists (drafts)."]}];
-const TAB_IDS = ["today","quick","phone","tomorrow","more","supps","week","notes","labs","lookback","visit","rules","settings","household","setup"];
+const APP_VERSION = "0.31.0", APP_BUILD = "0.31.0-2026-12-02-72dd0f1f", CHANGES = [{"v": "0.31.0", "date": "2026-12-01", "items": ["Meal checker: about 165 everyday store foods to build a day from, screened against your rules. Winter squashes are one food; spaghetti squash is its own.", "Plan and shopping list: Fill from any meal, as well as from what's in your pantry.", "Pantry: add items from a store receipt (paste the text), with Undo that receipt.", "Recipes you add by hand: the how-to box takes several lines.", "Lite shows routine steps too, like a walk. Steps with no moment and no clock time show under Today, whenever it happens. Lite also has a folded Rest of today's routine for steps not on Lite.", "New Sunset moment on Lite, from your location or a guess from your time zone.", "Supplements & routine: each item has When, without a clock time (On waking, meals, Sunset, Bedtime), and Show on: Lite and Quick. New supplements no longer start as Waiting on provider.", "If the app opens on Quick or Lite, Today on the bottom bar goes there too.", "New under More: Since my last visit. How often you took each supplement and did each routine step, what you logged eating, changes and notes, from the day after your last visit. No labs. Print, save as PDF, download or copy.", "Pantry: items you added show just the name and a colored dot if there's a food warning. Tap the dot for the warning, or hide one that's wrong for that item. Tap edit for section, label details and remove.", "Food checks: \"gluten free\", \"dairy-free\", \"free of soy\", \"no added sugar\" and \"without eggs\" no longer flag the food that's left out. Baking soda, club soda and soda water don't count as soda.", "The app no longer reloads for an update while you're in the middle of something."]}, {"v": "0.30.0", "date": "2026-11-30", "items": ["New, optional and off until you turn it on: More, then Your own AI. The app still has no AI. If you already use Claude, ChatGPT or Gemini, it makes a summary of only the parts you tick (food rules, medicines, this week's meals, pantry, last 14 days, labs, notes) plus a question, ready to copy and paste. Buttons copy it and open each app.", "For people with a developer API key: Ask from inside the app sends that same text straight from your device to the company you pick and shows the answer. The key stays on this device and is never put in backups, copied settings or computer sync. Answers can be saved to Notes; they never change your settings.", "The setup guide has a Your own AI step (off by default).", "Supplements & routine: each item folds to one line (name, dose, times, how often); tap to open and edit.", "Lite: tap the time next to I'm up, Done eating or Going to bed to change it (for when you tapped late).", "Supplements & routine: Pending reads Waiting on provider, with a box on each item to clear it.", "Lite: a larger \u00d7 next to I'm up, Done eating and Going to bed undoes them."]}, {"v": "0.29.0", "date": "2026-11-28", "items": ["Meals from your pantry: Today and Tomorrow pick lunch and dinner from what you have and say what each still needs. Change one to see what each choice needs.", "One tap adds what's missing to your grocery list. Lite's Eating now shows the planned meal first.", "Pantry > Meals: Build a meal from what I have, using only foods that fit your rules.", "Each meal card says which food rule it trips and why.", "Low-mold is now two lists: Tier 1 (wider, closer to Break the Mold) and an optional, stricter Tier 2.", "Grocery mode: the top bar sits below the phone's clock and the page behind it doesn't scroll.", "\"Limit\" and \"Keep small\" are now called \"Keep occasional\".", "Build a day has about 165 more everyday US store foods (meats, fish and shellfish, dairy, beans, grains, squashes, greens, fruit, dried fruit, nuts, oils, sweeteners). Each one is checked against your own food rules and packs, so nothing is marked off unless your rules say so.", "Fixed: a new version arriving while you were logging a meal or typing reloaded the app and lost your place. It now waits until the app goes to the background.", "Pantry > Plan: Fill from any meal plans your days from every meal that fits your rules, not just what you have, and the shopping list shows what to buy.", "Pantry: Add from a receipt. Copy the receipt's text from a photo (iPhone Live Text or Google Lens) and paste it. It ticks the items it recognizes, understands common receipt short forms, and you confirm before anything is added. An Undo button takes a receipt back off right after you add it.", "Fixed: How to make it, when you add a meal by hand, is a multi-line box, and steps keep their line breaks on the meal card."]}, {"v": "0.28.2", "date": "2026-11-28", "items": ["Lite: water looks and works like Today and Quick, and the check-in sits right under it.", "Lite: slimmer water box with smaller buttons.", "The backup reminder now shows on Lite and Today too, not just Quick."]}, {"v": "0.28.1", "date": "2026-11-28", "items": ["Quick no longer shows the home-screen data warning. It's still under More, Phone settings, and the backup reminder still appears when a backup is due."]}, {"v": "0.28.0", "date": "2026-11-28", "items": ["The evening check-in (how you felt today) is now on Quick and Lite too.", "Lite: removed the Pantry button at the bottom, since Pantry is on the bottom bar."]}, {"v": "0.27.1", "date": "2026-11-28", "items": ["Set when you take each one: each supplement is its own folded row showing what it's set to."]}, {"v": "0.27.0", "date": "2026-11-28", "items": ["\"Set when you take each one\" is now the same folded panel on Today, Quick and Lite. To remove a supplement or change everything about it, the panel links to More, then Supplements & routine."]}, {"v": "0.26.1", "date": "2026-11-28", "items": ["Lite: \"Add a supplement or powder\" can mark it Only as needed, with a most-per-day limit."]}, {"v": "0.26.0", "date": "2026-11-28", "items": ["New Lite tab: big buttons for I'm up, Eating now, Done eating for today and Going to bed. Each supplement can be set for a moment (on waking, with a meal, at bedtime), a time after it (30 min to 3 h), or 30 min or 1 h before a meal or bedtime, counted from your planned meal times.", "Log what you ate from Lite, Today or Quick: pick a meal, or pantry foods with amounts (\u00bc, \u00bd and up), set the time, and save it as one of your meals to pick next time. Edit or remove what you logged.", "Ticks stay in step: supplements, meals and Kitchen closes ticked in one view show in the others.", "Alerts while the app is open: a banner and chime when something comes due, plus a notification if you allow them. Settings are on Lite.", "Start page: open the app on Quick or Lite (one or the other), set on those pages or in Phone settings.", "iPhone time pickers now save when you tap Done instead of closing after the first turn."]}, {"v": "0.25.0", "date": "2026-11-25", "items": ["Setup guide: the first page shows how long it takes (about 10 minutes). The Reminders step now also sets times for water, the evening treat, moving frozen meals to the fridge, and cook day, and explains the minutes-before alerts."]}, {"v": "0.24.0", "date": "2026-11-25", "items": ["Setup guide: new \"Your routine\" step. Tick common steps like walking, breath work, dry brushing, a sinus rinse or a sauna, or add your own. Each one gets how often (every day, some days or every other day), at home or in town, and times a day. A clock time is optional.", "Setup guide: medicines and supplements now ask how often, times a day, and \"only as needed\" with a most-per-day limit.", "Setup guide also covers: diagnoses like fatty liver plus your own, an evening check-in, walks after meals, a water goal, your frost months for \"local now\" in the pantry, and opening the app on Quick."]}, {"v": "0.23.0", "date": "2026-11-24", "items": ["My diagnoses lists every condition, including blood sugar, mold, celiac and HSV, as single lines you tap to open. Ticking one there turns its starter list on or off."]}, {"v": "0.22.0", "date": "2026-11-24", "items": ["My diagnoses: add your own diagnosis with its name, foods to avoid or limit, and questions for your doctor."]}, {"v": "0.21.0", "date": "2026-11-24", "items": ["New: My diagnoses, under More. Add or remove a diagnosis any time, not just in setup. Fatty liver (MASLD) is new: a draft food list (alcohol, sugary drinks, juice, added sugar, refined starches, fried and processed meat), each food can be turned off, plus questions for your doctor. Sources: NIDDK, AASLD 2023, EASL-EASD-EASO 2024."]}, {"v": "0.20.1", "date": "2026-11-24", "items": ["Pantry: move an item you added to a different section with the menu next to it."]}, {"v": "0.20.0", "date": "2026-11-24", "items": ["Pantry: \"local now\" follows the season where you live. Set your last spring and first fall frost months (or no frost), and change when each item counts as local. Sources: NOAA Climate.gov and Penn State Extension."]}, {"v": "0.19.0", "date": "2026-11-24", "items": ["Warning boxes are now one line you can tap to open: the home-screen data warning and the spacing check."]}, {"v": "0.18.1", "date": "2026-11-24", "items": ["Removed the Not confirmed yet box and its labels from supplements and the checklist. Taking it now is what turns a supplement on or off."]}, {"v": "0.18.0", "date": "2026-11-24", "items": ["As needed supplements: tick As needed on a supplement and it leaves your checklist and reminders. Tap Took it on Today or Quick to log the time. You can set a most per day and get a warning when you reach it."]}, {"v": "0.17.3", "date": "2026-11-24", "items": ["Supplements and routine: one Every day box instead of ticking each day. Untick it to pick days."]}, {"v": "0.17.2", "date": "2026-11-24", "items": ["Supplements no longer ask Where. They go with you, so their reminders use the at-home lead times."]}, {"v": "0.17.1", "date": "2026-11-24", "items": ["Phone: updates now show up the next time you open the app, instead of getting stuck on the old version."]}, {"v": "0.17.0", "date": "2026-11-24", "items": ["Phone: new setting to always open the app on Quick, with its one-tap buttons. It's on the Quick tab and under Phone shortcuts. If you leave the app for 5 minutes or more, it goes back to Quick."]}, {"v": "0.16.0", "date": "2026-11-24", "items": ["Every other day: pick the first day you take it, instead of it always starting the day you turned it on.", "How many times a day: take something 2, 3 or 4 times a day without picking clock times. Leave Times blank and it shows up that many times on your list to tick off."]}, {"v": "0.15.1", "date": "2026-10-23", "items": ["Setup guide: a tip on the food list and lab steps for getting the text out of a PDF or photo with an AI chat app, with a ready-made request to copy."]}, {"v": "0.15.0", "date": "2026-10-23", "items": ["Setup guide: already have a list of foods you avoid? Pick a text file or paste it, check what the app found, and add it all at once. Lines like Avoid:, Limit: and OK: sort the foods under them.", "Setup guide: the Lab results step can also read a text file of results."]}, {"v": "0.14.0", "date": "2026-10-23", "items": ["Setup guide: a new Lab results step. Paste the text of a lab report and the app picks out each test, result, unit and range for you to check before saving."]}, {"v": "0.13.0", "date": "2026-10-23", "items": ["New setup guide: a brand-new copy of the app opens with a few quick questions about what you're managing, foods you avoid, medicines, your day, who you cook for, your kitchen, your pantry and reminders. Every step can be skipped.", "Run the setup guide again any time from More, or from Times & reminders. It shows what's already set, so you only change what you want.", "Today shows a Finish setting up card if you leave the guide part way.", "Allergy picks like milk or eggs now catch dishes made from them (cheese, omelets) in the checker and pantry, and leave things like coconut milk alone.", "My rules has a What I'm managing line, which also goes on your visit summary."]}, {"v": "0.12.0", "date": "2026-10-23", "items": ["Meals: 34 more starter recipes, with stand-ins (any one of chicken, tofu, beef or pork, for example), so more meals fit what you have.", "Pantry: things you type in now count for the meals that use them. Salmon counts as fish, kale as cooking greens, brown rice as a grain.", "Meals I can make now counts meals you can make without buying anything, including ones that need a batch cook first.", "A spice or oil you haven't ticked no longer stops a meal from counting as ready. You can turn this off in the pantry.", "Meals that don't fit your food rules move to their own group and stay out of Fill. If one stand-in breaks a rule, another is used."]}, {"v": "0.11.0", "date": "2026-10-23", "items": ["Pantry: an edit button on items you added, to fix the name or fill in what a label photo missed."]}, {"v": "0.10.2", "date": "2026-10-23", "items": ["With the computer app and a second window or phone open, a change no longer gets lost after it says Saved. Changes from both are kept."]}, {"v": "0.10.1", "date": "2026-10-22", "items": ["With the computer app, a change typed just before closing the window or switching away is no longer lost."]}, {"v": "0.10.0", "date": "2026-10-22", "items": ["Backups: new Combine with a backup file, to bring a phone and a computer copy together without losing either.", "With the computer app, an old open window can no longer save over newer changes from another window or phone.", "Clearer warning: on an iPhone, removing the home-screen icon erases its data, so save a backup first."]}, {"v": "0.9.0", "date": "2026-10-22", "items": ["Labs: paste a whole lab report (or copy it from a photo or PDF with Live Text) and save many results at once.", "Pantry: items you add go into the right section (or pick one), and any item can be removed from your list.", "Grocery mode opens reliably from More and the bottom bar.", "Fiber: set the ramp start date on My rules; with no ramp, Today shows your fiber goal."]}, {"v": "0.8.0", "date": "2026-10-22", "items": ["Fix a meal: type a meal's ingredients and the meal checker suggests swaps, trims and adds that follow your lists and limits."]}, {"v": "0.7.0", "date": "2026-10-22", "items": ["A gentle check-in when a supplement or routine step hasn't been ticked off in a while: keep it, change how often, or pause it.", "Version number and this What's new list."]}, {"v": "0.6.0", "date": "2026-10-21", "items": ["Bottom bar on every page, so a home-screen app can always get around.", "Quick view and phone tap shortcuts.", "Installed copies now pick up new versions."]}, {"v": "0.5.0", "date": "2026-10-21", "items": ["Tap to add water (sizes you choose) and a simpler home page.", "Evening check-in: how did I feel today?", "Look back over 7 to 30 days, and a For my visit summary; both print and download.", "Grocery mode for the store.", "Automatic daily backups."]}, {"v": "0.4.0", "date": "2026-10-21", "items": ["Food breaks: take a break from a food until a date, with a low-arginine list for cold sores and HSV, common food groups, or any food you type. Planned meals can be swapped and come back after."]}, {"v": "0.3.0", "date": "2026-10-21", "items": ["Daily rhythm settings: wake and bed times, fasting window, walks after meals, food order, water goal by weight."]}, {"v": "0.2.0", "date": "2026-10-21", "items": ["Sources page; every food rule shows where it comes from."]}, {"v": "0.1.0", "date": "2026-10-21", "items": ["Daily checklist, pantry planner and meal checker that work offline. Starter food lists (drafts)."]}];
+const TAB_IDS = ["today","quick","phone","tomorrow","more","supps","week","notes","labs","lookback","visit","since","rules","settings","household","setup","ai"];
 /* A food card link opened while the app is already open. */
 window.addEventListener("hashchange", ()=>{ if(HHUI.takeHash()){ TAB = "household"; render(); window.scrollTo(0,0); } });
-window.addEventListener("hashchange", ()=>{ const h = location.hash.slice(1); if(TAB_IDS.includes(h) && h!==TAB){ TAB = h; try{ sessionStorage.setItem("dh-tab",TAB); }catch(_){} render(); window.scrollTo(0,0); } });
+/* "#start" is the bottom bar's Today: it goes to the page picked to open on (Quick or Lite), or Today. */
+function startTab(){ let on = ""; try{ on = localStorage.getItem("dh.openOn")||""; }catch(_){} return (on==="lite" && typeof renderLite==="function") ? "lite" : (on==="quick" && typeof renderQuick==="function") ? "quick" : "today"; }
+window.addEventListener("hashchange", ()=>{ let h = location.hash.slice(1); if(h==="start"){ h = startTab(); if(h===TAB){ render(); window.scrollTo(0,0); return; } TAB = h; try{ sessionStorage.setItem("dh-tab",TAB); }catch(_){} render(); window.scrollTo(0,0); return; } if(TAB_IDS.includes(h) && h!==TAB){ TAB = h; try{ sessionStorage.setItem("dh-tab",TAB); }catch(_){} render(); window.scrollTo(0,0); } });
 function render(){
   expireBreaks();
+  if(pfEnsure()) save(); pfRefresh();
   if(location.hash.slice(1)!==TAB) try{ history.replaceState(null, "", "#"+TAB); window.dispatchEvent(new Event("dh-nav")); }catch(_){}
   const navTab = TAB==="today"||TAB==="quick"||TAB==="lite"||TAB==="tomorrow" ? TAB : "more";
   document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===navTab));
@@ -2438,9 +2687,11 @@ function render(){
   else if(TAB==="labs") renderLabs();
   else if(TAB==="lookback") renderLookback();
   else if(TAB==="visit") renderVisit();
+  else if(TAB==="since") renderSince();
   else if(TAB==="rules") renderRules();
   else if(TAB==="household") HHUI.render(view);
   else if(TAB==="setup") renderSetup();
+  else if(TAB==="ai") renderAI();
   else { renderSettings(); if(LAPTOP) loadPhones(); }
 }
 
@@ -2486,7 +2737,7 @@ function icsText(){
 const SETUP_STEPS = [
   ["welcome","Welcome"],["about","What you're managing"],["foods","Foods to avoid"],["meds","Medicines and supplements"],["labs","Lab results"],
   ["day","Your day"],["routine","Your routine"],["household","Who you cook for"],["kitchen","Your kitchen"],["pantry","What's in your kitchen"],
-  ["reminders","Reminders"],["done","All set"]];
+  ["reminders","Reminders"],["ai","Your own AI (optional)"],["done","All set"]];
 /* Health conditions offered, and the starter food list each one turns on. The lists are drafts until a clinician reviews them. */
 const SETUP_CONDITIONS = [
   ["blood_sugar","Blood sugar: diabetes, prediabetes or insulin resistance","blood_sugar",["cdc-carbs","cdc-drinks"]],
@@ -2630,11 +2881,11 @@ function setupBody(id){
     ${(()=>{ const D = allDiag(), ids = Object.keys(D); return ids.length ? `<div class="su-grid">${ids.map(did=>suCk(`data-diag="${did}"`, diagOn(did), esc(D[did].name),
       esc(D[did].about)+(D[did].qs.length?" Adds "+D[did].qs.length+" question"+(D[did].qs.length===1?"":"s")+" to your doctor list.":"")+(D[did].src?" Sources: "+esc(D[did].src)+".":""))).join("")}</div>` : ""; })()}
     <details class="su-more"><summary>Add a diagnosis that isn't listed</summary>
-      <p class="muted">Type the foods it means you avoid or keep small, separated by commas. The meal checker, pantry and meals will flag them. You can turn each one off later.</p>
+      <p class="muted">Type the foods it means you avoid or keep occasional, separated by commas. The meal checker, pantry and meals will flag them. You can turn each one off later.</p>
       <label>Diagnosis<input type="text" id="dg-name" maxlength="80" placeholder="e.g. Gout"></label>
       <div class="grid2">
         <label>Foods to avoid<input type="text" id="dg-avoid" placeholder="e.g. organ meats, beer"></label>
-        <label>Foods to keep small<input type="text" id="dg-limit" placeholder="e.g. red meat, shellfish"></label>
+        <label>Foods to keep occasional<input type="text" id="dg-limit" placeholder="e.g. red meat, shellfish"></label>
       </div>
       <label>Questions for your doctor <small class="muted" style="font-weight:400">optional, one per line</small><textarea id="dg-qs" rows="2"></textarea></label>
       <div><button class="btn ghost" data-diagadd="1">Add it</button></div>
@@ -2660,7 +2911,7 @@ function setupBody(id){
     ${typed.length?`<div><b>Also on your list</b><div class="chips" style="margin-top:6px">${typed.map(([x,i])=>`<span class="chip ${x.level==="avoid"?"pending":""}">${esc(x.label||x.word)} <button class="linkbtn" style="padding:0 0 0 6px" data-su-xdel="${i}" aria-label="Remove ${esc(x.label||x.word)}">✕</button></span>`).join("")}</div></div>`:""}
     <div class="grid2">
       <label>Other foods to avoid <small class="muted" style="font-weight:400">Separate with commas</small><input type="text" id="su-avoid" placeholder="e.g. paprika, mushrooms"></label>
-      <label>Foods to keep small <small class="muted" style="font-weight:400">Flagged as "limit"</small><input type="text" id="su-limit" placeholder="e.g. potatoes, dried fruit"></label>
+      <label>Foods to keep occasional <small class="muted" style="font-weight:400">Flagged as "keep occasional"</small><input type="text" id="su-limit" placeholder="e.g. potatoes, dried fruit"></label>
     </div>
     <label>Foods you know are fine for you <small class="muted" style="font-weight:400">Never flagged, even if a list would catch them</small><input type="text" id="su-ok" placeholder="e.g. coconut, cilantro"></label>
     <div><button class="btn ghost" id="su-foodsAdd">Add these</button></div>
@@ -2800,6 +3051,14 @@ function setupBody(id){
         <div><button class="btn ghost" id="notifyBtn">Allow reminders in this browser</button></div>`}
     ${typeof openOnHtml==="function"?`<h3>Start page</h3><div>${openOnHtml("quick", true)}${openOnHtml("lite", true)}</div><small class="muted">Quick is one page of big buttons for water, supplements and meals. Lite shows only what's next: tap I'm up or Eating now, and it lists what to take with that moment. Pick one, or neither to open on Today. Handy on a phone.</small>`:""}`;
   }
+  if(id==="ai"){
+    const A = typeof aiState==="function" ? aiState() : {on:false};
+    return `
+    <h2>Your own AI (optional)</h2>
+    <p class="muted">all systems you has no AI built in, and it never sends your information anywhere. If you already use Claude, ChatGPT or Gemini, the app can make a summary of the parts you pick, ready to paste in, for meal ideas, checking a recipe, or questions for your visit.</p>
+    <div class="su-grid">${suCk('data-su-ai', A.on, "Show the Your own AI page", "Under More. You pick what goes in each time. Leave it off if you'd rather not use AI.")}</div>
+    <small class="muted">People with a developer API key can also ask from inside the app. That's set up on the page itself, and the key stays on this device.</small>`;
+  }
   // done
   const cond = [...SETUP_CONDITIONS.filter(c=>packs.has(c[2])).map(c=>c[1].split(":")[0]), ...Object.entries(allDiag()).filter(([k])=>diagOn(k)).map(([,D])=>D.short||D.name)];
   const avoid = (R.extra||[]).filter(x=>x.level==="avoid").map(x=>x.label||x.word);
@@ -2819,6 +3078,7 @@ function setupBody(id){
       ${line("Kitchen", S.burners+" burner"+(S.burners==1?"":"s")+(S.oven?", oven":", no oven")+(S.freezer===false?", no freezer":", freezer")+", cook day "+DAYS_LONG[Number(S.cookDay)||0], "kitchen")}
       ${line("Pantry", nPan||pk ? nPan+" item"+(nPan===1?"":"s")+" ticked" : "", "pantry")}
       ${line("Reminders", Object.keys(S.on).filter(k=>S.on[k]).length+" kinds on", "reminders")}
+      ${line("Your own AI", (S.ai||{}).on ? "on, under More" : "off", "ai")}
     </ul>
     <div><button class="linkbtn" data-su-go="1">Go through every step again</button></div>
     <h3>Good next steps</h3>
@@ -2865,7 +3125,7 @@ function setupParseList(text){
 }
 function setupListHtml(){
   if(!SU_LIST.length) return "";
-  const sel = (r,i)=>`<select data-su-li="${i}" data-su-lf="level">${[["avoid","Avoid"],["limit","Limit"],["ask","Check first"],["ok","Fine"]].map(([v,n])=>`<option value="${v}" ${r.level===v?"selected":""}>${n}</option>`).join("")}</select>`;
+  const sel = (r,i)=>`<select data-su-li="${i}" data-su-lf="level">${[["avoid","Avoid"],["limit","Keep occasional"],["ask","Check first"],["ok","Fine"]].map(([v,n])=>`<option value="${v}" ${r.level===v?"selected":""}>${n}</option>`).join("")}</select>`;
   return `<div class="tablewrap"><table class="rep"><thead><tr><th>Add</th><th>Food</th><th>Counts as</th></tr></thead><tbody>
     ${SU_LIST.map((r,i)=>`<tr><td><input type="checkbox" data-su-li="${i}" data-su-lf="on" ${r.on?"checked":""} aria-label="Add ${esc(r.word)}"></td>
       <td><input type="text" data-su-li="${i}" data-su-lf="word" value="${esc(r.word)}" style="min-width:9em">${r.preset?`<small class="muted">Uses the ${esc((HH.PRESETS.find(x=>x[0]===r.preset)||[])[1])} group</small>`:""}${r.why?`<small class="muted">${esc(r.why)}</small>`:""}</td><td>${sel(r,i)}</td></tr>`).join("")}
@@ -2998,6 +3258,7 @@ view.addEventListener("change", e=>{
     R.extra = (R.extra||[]).filter(y=>y.preset!==x[0]);
     if(t.checked) R.extra.push({word:x[1].toLowerCase(), label:x[1], level:"avoid", why:"Added in setup", pat:x[2], src:x[3], preset:x[0]});
     logRule((t.checked?"Added ":"Removed ")+x[1]+(t.checked?" (avoid)":" from flagged foods")); save(); return; }
+  if(d.suAi!==undefined){ aiState().on = t.checked; if(!t.checked) aiForgetAll(); save(); return; }
   if(d.suFreezer){ S.freezer = t.checked; S.on.pull = t.checked; save(); return; }
   if(d.suLi!==undefined){ const r = SU_LIST[+d.suLi]; if(!r) return; r[d.suLf] = d.suLf==="on" ? t.checked : t.value;
     if(d.suLf==="word"){ const g = groupFor(t.value); r.preset = g && HH.PRESETS.some(x=>x[0]===g[0]) ? g[0] : ""; }
@@ -3026,6 +3287,206 @@ view.addEventListener("change", e=>{
     r.readAsText(t.files[0]); return; }
 });
 
+/* ---------- Your own AI (optional; source: shared-app/src/ai-helper.js, put into the app by build.py) ----------
+   The app itself has no AI and never sends anything anywhere. This page is off until the person turns it on.
+   Two ways to use an assistant the person already has:
+   1. Copy for your AI: builds a plain-text summary of what the person picks, plus a question, to paste into
+      Claude, ChatGPT or Gemini. No key, nothing sent by the app.
+   2. Your own API key (advanced): the app sends that same text straight from this device to the one company
+      picked, using the person's own key. The key is kept apart from settings, so it never goes into a backup,
+      a settings copy or computer sync. Answers are only shown: nothing an AI says changes the app's settings. */
+const AI_PROVIDERS = {
+  claude: {name:"Claude", maker:"Anthropic", site:"https://claude.ai/new", keys:"https://console.anthropic.com/settings/keys", model:"claude-opus-5-5"},
+  chatgpt:{name:"ChatGPT", maker:"OpenAI", site:"https://chatgpt.com/", keys:"https://platform.openai.com/api-keys", model:"gpt-5"},
+  gemini: {name:"Gemini", maker:"Google", site:"https://gemini.google.com/app", keys:"https://aistudio.google.com/apikey", model:"gemini-flash-latest"}};
+/* What can go into the text. [id, label, hint, on by default]. Health details that are more private start unticked. */
+const AI_PARTS = [
+  ["rules","My conditions and food rules","Starter lists, foods to flag, number limits, food breaks",true],
+  ["supps","Medicines and supplements","Names, doses and times",true],
+  ["meals","This week's planned meals","",true],
+  ["pantry","What's in my pantry","",false],
+  ["days","Last 14 days","Check-ins, rough days, what was missed",false],
+  ["labs","Latest lab results","",false],
+  ["notes","My notes and questions for my doctor","",false]];
+/* Where the person types: selected when they pick that question, so typing replaces it. */
+const AI_HOLE = "[type or paste here]";
+const AI_ASKS = [
+  ["meals","Ideas for meals","Suggest 5 lunches and 5 dinners I could make this week. Each one must fit every food rule above. Prefer what's in my pantry, and say what I'd need to buy."],
+  ["recipe","Check a recipe","Check the recipe below against my food rules and medicines. Say which ingredients conflict and why, and suggest a swap for each.\n\nRecipe:\n"+AI_HOLE],
+  ["visit","Questions for my visit","Help me write a short list of questions for my next care team visit, based on the summary above. Keep it to the 5 most useful."],
+  ["explain","Explain something","Explain this in plain words, as it relates to my situation above:\n"+AI_HOLE],
+  ["own","My own question",AI_HOLE]];
+const AI_GUARD = "Please don't suggest changing any medicine or supplement dose. I'll check changes with my care team. If something above looks risky together, tell me plainly. Keep the answer short and easy to scan.";
+const AI_KEY = "asy.ai.key."; /* + provider. Separate from the app's settings on purpose. */
+
+function aiState(){ return S.ai = Object.assign({on:false, provider:"claude", parts:Object.fromEntries(AI_PARTS.map(p=>[p[0],p[3]])), ask:"meals", models:{}}, S.ai||{}); }
+let AI_DRAFT = null, AI_ANSWER = null, AI_BUSY = false, AI_ADV = false; /* AI_ADV: "Ask from inside the app" is unfolded */
+
+function aiKeyGet(p){ try{ return sessionStorage.getItem(AI_KEY+p) || localStorage.getItem(AI_KEY+p) || ""; }catch(_){ return ""; } }
+function aiKeyRemembered(p){ try{ return !!localStorage.getItem(AI_KEY+p); }catch(_){ return false; } }
+function aiKeySet(p, key, remember){
+  try{ sessionStorage.removeItem(AI_KEY+p); localStorage.removeItem(AI_KEY+p); if(key) (remember ? localStorage : sessionStorage).setItem(AI_KEY+p, key); }catch(_){}
+}
+function aiForgetAll(){ for(const p of Object.keys(AI_PROVIDERS)) aiKeySet(p, ""); }
+
+/* The summary text, made only from what's ticked. Built from the same pieces as "For my visit". */
+function aiContext(){
+  const A = aiState(), on = id=>!!A.parts[id], secs = [];
+  const all = Object.fromEntries(visitSections().map(([h,ls])=>[h,ls]));
+  const pick = (title, h)=>{ if(all[h]) secs.push([title, all[h]]); };
+  if(on("rules")){
+    const cond = [...SETUP_CONDITIONS.filter(c=>(S.rules.packs||[]).includes(c[2])).map(c=>c[1]), ...Object.entries(allDiag()).filter(([k])=>diagOn(k)).map(([,D])=>D.name)];
+    if((S.profile||{}).other) cond.push(S.profile.other);
+    secs.push(["What I'm managing", cond]);
+    pick("My food rules", "My food rules");
+  }
+  if(on("supps")) pick("Medicines and supplements I take", "Medicines and supplements I take");
+  if(on("meals")){
+    const lines = [];
+    for(let k=0;k<7;k++){ const d = addDays(new Date(),k), ids = pfDayIds(d);
+      const ms = SLOTS.filter(([s])=>s!=="e").map(([s,l])=>{ const r = ids[s] && recipe(ids[s]); return r ? l+": "+r.n : ""; }).filter(Boolean);
+      if(ms.length) lines.push(DAYS_LONG[d.getDay()]+": "+ms.join("; ")); }
+    secs.push(["This week's planned meals", lines]);
+  }
+  if(on("pantry")){ const have = setupPantryHave(); secs.push(["In my pantry", SETUP_PANTRY.filter(x=>have[x[0]]).map(x=>x[1])]); }
+  if(on("days")){ pick("Last 14 days", "Last 14 days"); pick("Rough days (any rating 1 or 2)", "Rough days (any rating 1 or 2)"); pick("Most often missed (last 14 days)", "Most often missed (last 14 days)"); }
+  if(on("labs")) pick("Latest lab results", "Latest lab results (out of range or to check listed first)");
+  if(on("notes")){ pick("My notes (last 14 days)", "My notes (last 14 days)"); pick("My questions for my doctor", "My questions"); }
+  return secs.filter(([,ls])=>ls && ls.length);
+}
+function aiText(){
+  const A = aiState(), ask = AI_ASKS.find(x=>x[0]===A.ask) || AI_ASKS[0], secs = aiContext();
+  return ["I'm using a health planning app and want your help. Here is my information from it.", "",
+    ...secs.flatMap(([h,ls])=>[h.toUpperCase(), ...ls.map(l=>"- "+l), ""]),
+    "MY QUESTION", ask[2], "", AI_GUARD].join("\n").replace(/\n{3,}/g,"\n\n");
+}
+function aiDraft(){ return AI_DRAFT!=null ? AI_DRAFT : aiText(); }
+
+function aiStyle(){
+  if(document.getElementById("ai-style")) return;
+  const st = document.createElement("style"); st.id = "ai-style";
+  st.textContent = `.ai input[type="password"]{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;width:100%;min-width:0}
+.ai textarea#ai-text{min-height:220px;font-size:.92rem} .ai .ai-answer{white-space:pre-wrap;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px;max-height:60vh;overflow:auto}
+.ai .chips .btn.ghost[aria-pressed="true"]{background:var(--accent);color:var(--surface);border-color:var(--accent)}`;
+  document.head.appendChild(st);
+}
+
+function renderAI(){
+  aiStyle();
+  const A = aiState(), P = AI_PROVIDERS[A.provider] || AI_PROVIDERS.claude, key = aiKeyGet(A.provider);
+  if(!A.on){
+    view.innerHTML = `<div class="stack ai"><section class="panel"><h2>Your own AI (optional)</h2>
+      <p>all systems you has no AI built in, and it doesn't send your information anywhere.</p>
+      <p>If you already use Claude, ChatGPT or Gemini, this page can make a summary of the parts you pick, ready to paste into it, so it can help with meal ideas, checking a recipe, or questions for your visit.</p>
+      <p class="muted">It's off until you turn it on. You choose what goes in each time, and nothing is sent unless you paste it or press Ask.</p>
+      <div><button class="btn" id="aiOn">Turn on</button></div></section></div>`;
+    return;
+  }
+  view.innerHTML = `<div class="stack ai">
+  <section class="panel"><h2>Your own AI</h2>
+    <p class="muted" style="margin:0">Pick what to share and what to ask. Then copy it into the AI app you already use. What you paste goes to that company, under your account with them.</p>
+    <h3>What to include</h3>
+    <div class="su-grid">${AI_PARTS.map(([id,l,h])=>suCk(`data-ai-part="${id}"`, A.parts[id], esc(l), h&&esc(h))).join("")}</div>
+    <h3>What to ask</h3>
+    <div class="chips" style="gap:8px">${AI_ASKS.map(([id,l])=>`<button class="btn ghost" data-ai-ask="${id}" aria-pressed="${A.ask===id}">${esc(l)}</button>`).join("")}</div>
+    <label style="margin-top:10px">The text <small class="muted" style="font-weight:400">read it and change anything before you copy it</small>
+      <textarea id="ai-text">${esc(aiDraft())}</textarea></label>
+    <div class="row"><button class="btn" id="aiCopy">Copy</button>${AI_DRAFT!=null?`<button class="btn ghost" id="aiReset">Start the text over</button>`:""}</div>
+    <p class="muted" style="margin:8px 0 4px">Copy, then open your AI and paste:</p>
+    <div class="chips" style="gap:8px">${Object.entries(AI_PROVIDERS).map(([id,p])=>`<button class="btn ghost" data-ai-open="${id}">Copy and open ${esc(p.name)}</button>`).join("")}</div>
+    <small class="muted">An AI can be wrong. Check what it says against your food rules, and ask your care team before changing medicines or doses. Nothing it says changes this app.</small>
+  </section>
+  <section class="panel"><details id="ai-adv" ${AI_ADV||key||AI_ANSWER?"open":""}><summary><b>Ask from inside the app</b> <small class="muted">needs your own API key (advanced)</small></summary>
+    <p class="muted">For people who have a developer API key. The app sends the text above straight from this device to the company you pick, and shows the answer here. Use costs money on your account with them. Most people should use Copy instead.</p>
+    <div class="grid2">
+      <label>AI<select id="ai-prov">${Object.entries(AI_PROVIDERS).map(([id,p])=>`<option value="${id}" ${id===A.provider?"selected":""}>${esc(p.name)} (${esc(p.maker)})</option>`).join("")}</select></label>
+      <label>Model <small class="muted" style="font-weight:400">any model your account has</small><input type="text" id="ai-model" value="${esc(A.models[A.provider]||P.model)}" placeholder="${esc(P.model)}"></label>
+      <label>Your ${esc(P.maker)} API key <small class="muted" style="font-weight:400"><a href="${esc(P.keys)}" target="_blank" rel="noopener">get one</a></small><input type="password" id="ai-key" autocomplete="off" spellcheck="false" value="${esc(key)}" placeholder="Paste your key"></label>
+      <div style="align-self:end">${suCk('id="ai-remember"', aiKeyRemembered(A.provider), "Remember the key on this device")}</div>
+    </div>
+    <small class="muted">Without Remember, the key is forgotten when you close the app. Either way it stays on this device only. It is never put in backups, copied settings, or sync with a computer.</small>
+    <div class="row"><button class="btn" id="aiAsk" ${AI_BUSY?"disabled":""}>${AI_BUSY?"Asking...":"Ask "+esc(P.name)}</button>${key?`<button class="btn ghost" id="aiForget">Forget my keys</button>`:""}</div>
+    ${AI_ANSWER?`<h3>Answer</h3>${AI_ANSWER.error?`<p class="next">${esc(AI_ANSWER.error)}</p>`:`<div class="ai-answer">${esc(AI_ANSWER.text)}</div>
+      <small class="muted">From ${esc(AI_ANSWER.from)}. An AI can be wrong. Check it before you act on it.</small>
+      <div class="row"><button class="btn ghost" id="aiAnsCopy">Copy answer</button><button class="btn ghost" id="aiAnsNote">Save to my notes</button></div>`}`:""}
+  </details></section>
+  <section class="panel"><button class="linkbtn" id="aiOff">Turn this page off</button> <small class="muted">Hides it and forgets any saved keys.</small></section>
+  </div>`;
+}
+
+/* Each company's own web API, called straight from this device. Only the text above is sent. */
+async function aiCall(provider, model, key, text){
+  let r, j;
+  if(provider==="claude"){
+    const body = {model, max_tokens:16000, messages:[{role:"user", content:text}]};
+    const headers = {"content-type":"application/json", "x-api-key":key, "anthropic-version":"2026-10-21", "anthropic-dangerous-direct-browser-access":"true"};
+    // Newer models can decline a request for safety reasons; this lets Anthropic answer with another model instead.
+    if(/^claude-(fable-5-[12]|opus-5-5|opus-5|sonnet-5-5)$/.test(model)){ body.fallbacks = "default"; headers["anthropic-beta"] = "server-side-fallback-2026-07-01"; }
+    r = await fetch("https://api.anthropic.com/v1/messages", {method:"POST", headers, body:JSON.stringify(body)});
+    j = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error((j.error&&j.error.message) || "HTTP "+r.status);
+    if(j.stop_reason==="refusal") throw new Error("Claude declined to answer this one. Try rewording the question.");
+    return (j.content||[]).filter(b=>b.type==="text").map(b=>b.text).join("\n").trim();
+  }
+  if(provider==="chatgpt"){
+    r = await fetch("https://api.openai.com/v1/chat/completions", {method:"POST", headers:{"content-type":"application/json", "authorization":"Bearer "+key}, body:JSON.stringify({model, messages:[{role:"user", content:text}]})});
+    j = await r.json().catch(()=>({}));
+    if(!r.ok) throw new Error((j.error&&j.error.message) || "HTTP "+r.status);
+    return String((((j.choices||[])[0]||{}).message||{}).content||"").trim();
+  }
+  r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent", {method:"POST", headers:{"content-type":"application/json", "x-goog-api-key":key}, body:JSON.stringify({contents:[{role:"user", parts:[{text}]}]})});
+  j = await r.json().catch(()=>({}));
+  if(!r.ok) throw new Error((j.error&&j.error.message) || "HTTP "+r.status);
+  return ((((j.candidates||[])[0]||{}).content||{}).parts||[]).map(p=>p.text||"").join("").trim();
+}
+async function aiAsk(){
+  const A = aiState(), P = AI_PROVIDERS[A.provider], key = (document.getElementById("ai-key")||{}).value.trim();
+  const model = ((document.getElementById("ai-model")||{}).value||"").trim() || P.model, text = (document.getElementById("ai-text")||{}).value || aiText();
+  if(!key){ toast("Paste your API key first, or use Copy instead"); return; }
+  if(text.includes(AI_HOLE)){ toast("Type your words where it says "+AI_HOLE+" first"); return; }
+  if(!navigator.onLine){ toast("You're offline. Asking needs the internet"); return; }
+  aiKeySet(A.provider, key, (document.getElementById("ai-remember")||{}).checked);
+  AI_DRAFT = text; AI_BUSY = true; AI_ANSWER = null; renderAI();
+  try{ const out = await aiCall(A.provider, model, key, text); AI_ANSWER = out ? {text:out, from:P.name+" ("+model+")"} : {error:"The answer came back empty. Try again."}; }
+  catch(err){ AI_ANSWER = {error:P.name+" said: "+(err && err.message || "it couldn't be reached")+". Check the key and model name, or use Copy instead."}; }
+  AI_BUSY = false; if(TAB==="ai") renderAI();
+}
+
+view.addEventListener("click", e=>{
+  if(TAB!=="ai") return;
+  const t = e.target.closest("button"); if(!t) return;
+  const A = aiState(), d = t.dataset, box = document.getElementById("ai-text");
+  if(t.id==="aiOn"){ A.on = true; save(); renderAI(); return; }
+  if(t.id==="aiOff"){ A.on = false; aiForgetAll(); AI_DRAFT = AI_ANSWER = null; save(); renderAI(); toast("Turned off"); return; }
+  if(d.aiAsk){ A.ask = d.aiAsk; AI_DRAFT = null; save(); renderAI();
+    // Questions that need typing: select the spot where the person's own words go.
+    const b = document.getElementById("ai-text");
+    const at = b ? b.value.indexOf(AI_HOLE) : -1;
+    if(at>=0){ b.focus(); b.setSelectionRange(at, at+AI_HOLE.length); }
+    return; }
+  if(t.id==="aiReset"){ AI_DRAFT = null; renderAI(); return; }
+  const unfilled = ()=>{ const v = box ? box.value : aiText(); if(!v.includes(AI_HOLE)) return false; toast("Type your words where it says "+AI_HOLE+" first"); return true; };
+  if(t.id==="aiCopy"){ if(!unfilled()) copyText(box ? box.value : aiText()); return; }
+  if(d.aiOpen){ if(unfilled()) return; copyText(box ? box.value : aiText()); window.open(AI_PROVIDERS[d.aiOpen].site, "_blank", "noopener"); return; }
+  if(t.id==="aiAsk"){ aiAsk(); return; }
+  if(t.id==="aiForget"){ aiForgetAll(); renderAI(); toast("Keys forgotten on this device"); return; }
+  if(t.id==="aiAnsCopy" && AI_ANSWER){ copyText(AI_ANSWER.text); return; }
+  if(t.id==="aiAnsNote" && AI_ANSWER && AI_ANSWER.text){
+    const now = new Date();
+    (S.notes = S.notes||[]).push({id:"n"+Date.now(), date:ymd(now), time:String(now.getHours()).padStart(2,"0")+":"+String(now.getMinutes()).padStart(2,"0"), about:"From "+AI_ANSWER.from, feel:"", text:AI_ANSWER.text});
+    save(); toast("Saved to Notes"); return; }
+});
+view.addEventListener("toggle", e=>{ if(TAB==="ai" && e.target.id==="ai-adv") AI_ADV = e.target.open; }, true);
+view.addEventListener("input", e=>{ if(TAB==="ai" && e.target.id==="ai-text") AI_DRAFT = e.target.value; });
+view.addEventListener("change", e=>{
+  if(TAB!=="ai") return;
+  const t = e.target, A = aiState();
+  if(t.dataset.aiPart){ A.parts[t.dataset.aiPart] = t.checked; AI_DRAFT = null; save(); renderAI(); return; }
+  if(t.id==="ai-prov"){ A.provider = t.value; AI_ANSWER = null; save(); renderAI(); return; }
+  if(t.id==="ai-model"){ A.models[A.provider] = t.value.trim(); save(); return; }
+  if(t.id==="ai-remember"){ const k = (document.getElementById("ai-key")||{}).value.trim(); if(k) aiKeySet(A.provider, k, t.checked); return; }
+});
+
 /* ---------- events ---------- */
 document.querySelector("nav.tabs").addEventListener("click",e=>{
   const b = e.target.closest("button[data-tab]"); if(!b) return;
@@ -3045,6 +3506,7 @@ document.addEventListener("focusout", e=>{
 view.addEventListener("change",e=>{
   const t = e.target;
   if((TAB==="lite" || LITE.eat || t.dataset.litewhen || t.dataset.liteafter) && liteChange(t)) return;
+  if(t.dataset.sincefrom!==undefined){ S.sinceFrom = t.value || ""; if(!S.sinceFrom) delete S.sinceFrom; save(); render(); return; }
   if(t.dataset.diag){ setDiag(t.dataset.diag, t.checked); render(); toast(t.checked?"Added. Its questions are in your doctor list.":"Removed"); return; }
   if(t.dataset.diagrule){ const [id,k] = t.dataset.diagrule.split(":"); setDiagRule(id, k, t.checked); render(); return; }
   if(t.dataset.done==="cook"){ const lg = dayLog(t.dataset.day);
@@ -3063,6 +3525,9 @@ view.addEventListener("change",e=>{
     if(t.dataset[attr+"per"]!==undefined){ const x=S[list][+t.dataset[attr+"per"]]; x.perDay=Math.max(1,Math.min(4,Number(t.value)||1)); save(); renderSupps(); return; }
   }
   if(t.dataset.s!==undefined){ const s=S.supplements[+t.dataset.s]; s[t.dataset.f] = t.type==="checkbox"? t.checked : t.value; save(); if(t.type==="checkbox"||t.dataset.f==="times") renderSupps(); return; }
+  if(t.dataset.pfswap){ const A = S.autoPlan = S.autoPlan||{}, day = A[t.dataset.day] = A[t.dataset.day]||{};
+    if(t.value) day[t.dataset.pfswap] = {id:t.value, mine:1}; else delete day[t.dataset.pfswap];
+    save(); render(); return; }
   if(t.dataset.wid){ const w=S.week[t.dataset.wid]=S.week[t.dataset.wid]||{ids:{}}; (w.ids=w.ids||{})[t.dataset.slot]=t.value; save(); renderWeek(); return; }
   if(t.dataset.wnote){ (S.week[t.dataset.wnote]=S.week[t.dataset.wnote]||{ids:{}}).note=t.value; save(); return; }
   if(t.dataset.pull){ S.pull[t.dataset.pull]=t.value.split("\n").map(x=>x.trim()).filter(Boolean); save(); return; }
@@ -3095,6 +3560,7 @@ view.addEventListener("change",e=>{
 view.addEventListener("click",async e=>{
   const t = e.target;
   if((TAB==="lite" || LITE.eat || (t.dataset && (t.dataset.liteeat || t.dataset.liteaddsupp || t.dataset.liteedit!==undefined || t.dataset.liteatedel!==undefined))) && liteClick(t)) return;
+  if(t.dataset.pfgrocery){ await pfToGrocery(); render(); toast("Added to your grocery list"); return; }
   if(t.dataset.diagadd){ const g = id=>((document.getElementById(id)||{}).value||"").trim(), name = g("dg-name");
     if(!name){ toast("Type the diagnosis name"); return; }
     const foods = (lvl, txt)=>txt.split(/[,\n;]+/).map(x=>x.trim()).filter(Boolean).map((f,i)=>[lvl[0]+i+"_"+Date.now().toString(36), lvl, f, f, "From your "+name+" diagnosis."]);
@@ -3159,8 +3625,8 @@ view.addEventListener("click",async e=>{
     else { t.dataset.armed="1"; t.textContent="Tap again to remove"; }
     return;
   }
-  if(t.id==="addRoutine"){ (S.routine=S.routine||[]).push({id:"r"+Date.now(), name:"New step", how:"", times:"", days:[], active:true, pending:false, notes:"", where:"home"}); save(); renderSupps(); return; }
-  if(t.id==="addSupp"){ S.supplements.push({id:"s"+Date.now(), name:"New supplement", dose:"", times:"", how:"", binder:false, active:true, pending:true, notes:"", where:"home"}); save(); renderSupps(); return; }
+  if(t.id==="addRoutine"){ const nid = "r"+Date.now(); EDIT_OPEN.add("r:"+nid); (S.routine=S.routine||[]).push({id:nid, name:"New step", how:"", times:"", days:[], active:true, pending:false, notes:"", where:"home"}); save(); renderSupps(); return; }
+  if(t.id==="addSupp"){ const nid = "s"+Date.now(); EDIT_OPEN.add("s:"+nid); S.supplements.push({id:nid, name:"New supplement", dose:"", times:"", how:"", binder:false, active:true, pending:false, notes:"", where:"home"}); save(); renderSupps(); return; }
   if(t.id==="notifyBtn"){
     try{ const p = await Notification.requestPermission(); toast(p==="granted"?"Reminders on while this page is open":"This browser blocked reminders"); }
     catch(_){ toast("This browser can't show reminders here"); }
@@ -3200,6 +3666,7 @@ view.addEventListener("click",async e=>{
     if(t.id==="lbCsv") dl("all-systems-you-"+days+"-days-"+ymd(new Date())+".csv", lookbackCsv(lb.rows), "text/csv");
     else { const txt = secsText("Look back: last "+days+" days", lb.secs); if(t.id==="lbTxt") dl("all-systems-you-"+days+"-days-"+ymd(new Date())+".txt", txt); else await copyText(txt); }
     return; }
+  if(t.id==="snTxt"||t.id==="snCopy"){ const txt = secsText("Since my last visit", sinceSections().secs); if(t.id==="snTxt") dl("since-my-last-visit-"+ymd(new Date())+".txt", txt); else await copyText(txt); return; }
   if(t.id==="vsTxt"||t.id==="vsCopy"){ const txt = secsText("Visit summary", visitSections()); if(t.id==="vsTxt") dl("visit-summary-"+ymd(new Date())+".txt", txt); else await copyText(txt); return; }
   if(t.id==="vqAdd"){ const el = document.getElementById("vq-text"), v = el.value.trim(); if(!v) return; (S.doctor=S.doctor||[]).push({id:"q"+Date.now(), text:v, status:"ask", answer:"", added:ymd(new Date())}); save(); renderVisit(); toast("Question added"); return; }
   if(t.id==="bkDownload"){ dl("all-systems-you-backup-"+ymd(new Date())+".json", JSON.stringify(Object.assign({appVersion:APP_VERSION}, S)), "application/json"); return; }
@@ -3279,7 +3746,10 @@ function daysSinceBackup(){ const d = parseYmd(pGet("dh.lastBackup")||""); retur
 function quickItems(d){
   const {timed, untimed} = itemsFor(d||new Date());
   const all = timed.concat(untimed);
-  return {meals: all.filter(i=>i.kind==="meal"||i.id==="snack"||i.id==="treat"), supps: all.filter(i=>i.kind==="supp")};
+  /* Each supplement or routine step can be set to show here or not (Supplements & routine, "Show on"). */
+  const src = i=>{ const m = /^(supp|rt):([^:@]+)/.exec(i.id); if(!m) return null; return (m[1]==="supp" ? S.supplements : (S.routine||[])).find(x=>x.id===m[2]) || null; };
+  const shown = (i, dflt)=>{ const x = src(i); if(!x) return dflt; if(typeof showIn==="function") return showIn(x, "Quick"); return x.inQuick===undefined ? dflt : !!x.inQuick; };
+  return {meals: all.filter(i=>i.kind==="meal"||i.id==="snack"||i.id==="treat"), supps: all.filter(i=>(i.kind==="supp" && shown(i, true)) || (i.kind==="routine" && shown(i, false)))};
 }
 const MEAL_IDS = {b:"meal:b", l:"meal:l", d:"meal:d", s:"snack", e:"treat"};
 function minutesNow(){ const n = new Date(); return n.getHours()*60+n.getMinutes(); }
@@ -3328,7 +3798,13 @@ function phoneAfterLoad(){
   if("serviceWorker" in navigator){
     // When an update finishes installing, reload once so the new version shows right away.
     const had = !!navigator.serviceWorker.controller; let reloading = false;
-    navigator.serviceWorker.addEventListener("controllerchange", ()=>{ if(had && !reloading){ reloading = true; location.reload(); } });
+    // A new version takes over: reload, but never in the middle of something (logging a meal, typing).
+    // If you're busy, it waits until the app goes to the background.
+    const busy = ()=>{ const a = document.activeElement; return (typeof LITE!=="undefined" && LITE && LITE.eat) || !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); };
+    const doReload = ()=>{ if(reloading) return; reloading = true; try{ if(typeof save==="function") save(); }catch(_){} location.reload(); };
+    navigator.serviceWorker.addEventListener("controllerchange", ()=>{ if(!had || reloading) return;
+      if(document.hidden || !busy()){ doReload(); return; }
+      document.addEventListener("visibilitychange", ()=>{ if(document.hidden) doReload(); }); });
     navigator.serviceWorker.register("sw.js").then(reg=>{
       document.addEventListener("visibilitychange", ()=>{ if(!document.hidden) reg.update().catch(()=>{}); });
     }).catch(()=>{});
@@ -3371,16 +3847,16 @@ function qRow(it, key, lg){
 function renderQuick(){
   const d = new Date(), key = ymd(d), lg = S.log[key]||{done:{}};
   const {meals, supps} = quickItems(d);
-  const dueNow = supps.filter(i=>i.time && !lg.done[i.id] && mins(i.time) <= minutesNow()+60).length;
+  const dueNow = supps.filter(i=>i.kind==="supp" && i.time && !lg.done[i.id] && mins(i.time) <= minutesNow()+60).length;
   view.innerHTML = `<div class="stack">
     ${QUICK_FLASH?`<div class="next" role="status"><b>${esc(QUICK_FLASH)}</b></div>`:""}
     ${welcomeHtml()}
-    ${STANDALONE?whereHtml():""}
     ${PHX.waterHtml(lg)}
     <section class="panel"><h2>Meals</h2>${meals.length?`<div class="qlist">${meals.map(i=>qRow(i,key,lg)).join("")}</div>`:`<p class="muted" style="margin:0">No meals planned for today.</p>`}${typeof quickMealHtml==="function"?quickMealHtml(key):""}</section>
-    <section class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>Supplements</h2>${dueNow?`<button class="btn" data-qsupps="1">Took all due now (${dueNow})</button>`:""}</div>
+    <section class="panel"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h2>${supps.some(i=>i.kind==="routine")?"Supplements &amp; routine":"Supplements"}</h2>${dueNow?`<button class="btn" data-qsupps="1">Took all due now (${dueNow})</button>`:""}</div>
       ${supps.length?`<div class="qlist">${supps.map(i=>qRow(i,key,lg)).join("")}</div>`:`<p class="muted" style="margin:0">No supplements on today's list.</p>`}</section>
     ${typeof prnHtml==="function"?prnHtml(key,lg):""}
+    ${typeof liteFeelHtml==="function"?liteFeelHtml(key):""}
     ${typeof liteSetWhenHtml==="function"?liteSetWhenHtml():""}
     ${backupNudge()}
     <div><button class="linkbtn" data-goto="today">See the full day</button></div>
@@ -3444,7 +3920,7 @@ view.addEventListener("click", e=>{
     const on = !lg.done[id]; if(on) markDone(t.dataset.day, id); else delete lg.done[id];
     if(typeof syncFromTick==="function") syncFromTick(t.dataset.day, id, on); save(); render(); return; }
   if(t.dataset.qsupps){ const key = ymd(new Date()), lg = dayLog(key);
-    const due = quickItems(new Date()).supps.filter(i=>i.time && !lg.done[i.id] && mins(i.time) <= minutesNow()+60); due.forEach(i=>markDone(key, i.id));
+    const due = quickItems(new Date()).supps.filter(i=>i.kind==="supp" && i.time && !lg.done[i.id] && mins(i.time) <= minutesNow()+60); due.forEach(i=>markDone(key, i.id));
     save(); render(); toast("Checked off "+due.length); return; }
   if(t.dataset.welcomed){ pSet("dh.welcomed","1"); render(); return; }
   if(t.dataset.copylink!==undefined){ const u = appUrl(SHORTCUTS[+t.dataset.copylink][1]);
@@ -3457,7 +3933,7 @@ view.addEventListener("change", e=>{ if(PHX.isRestore(e.target)) pSet("dh.welcom
 
 (async ()=>{
   try{ TAB = sessionStorage.getItem("dh-tab") || "today"; }catch(_){}
-  { const h = location.hash.slice(1); if(TAB_IDS.includes(h)) TAB = h; }
+  { const h = location.hash.slice(1); if(TAB_IDS.includes(h)) TAB = h; else if(h==="start") TAB = startTab(); }
   if(HHUI.takeHash()) TAB = "household";
   await load(); phoneAfterLoad(); dailyBackup(); setupFirstRun(); mountHousehold(); const rolled = rollCook(); const used = useUpStock(); const swept = sweepMissed(); setSync(); render();
   if(SERVER || rolled || swept || used) save(); // refresh the 60-day reminder schedule on every open
@@ -3487,9 +3963,10 @@ body{padding-bottom:calc(64px + env(safe-area-inset-bottom,0px))}
     if (f.indexOf("pantry") === 0) cur = h === "grocery" || /[?&]grocery/.test(location.search) ? "grocery" : "pantry";
     else if (f.indexOf("checker") === 0) cur = "checker";
     else if (f.indexOf("sources") === 0) cur = "more";
-    else cur = h === "today" || h === "quick" || h === "tomorrow" || h === "" ? "today" : "more";
+    else cur = h === "today" || h === "quick" || h === "lite" || h === "start" || h === "tomorrow" || h === "" ? "today" : "more";
     document.querySelectorAll(".botnav a").forEach(function(a){ if (a.dataset.nav === cur) a.setAttribute("aria-current","page"); else a.removeAttribute("aria-current"); });
   }
+  try { var on = localStorage.getItem("dh.openOn") || ""; if (on === "lite" || on === "quick") { var t = document.querySelector('.botnav a[data-nav="today"]'); if (t) t.setAttribute("href", "index.html#start"); } } catch (_) {}
   mark(); window.addEventListener("hashchange", mark); window.addEventListener("dh-nav", mark);
   document.addEventListener("click", function(e){ var a = e.target.closest && e.target.closest('a[href*="grocery"]'); if (a) try { sessionStorage.setItem("open-grocery", "1"); } catch (_) {} }, true);
 })();

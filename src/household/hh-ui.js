@@ -43,7 +43,7 @@ var HHUI = (function(){
       +'<label>What they add on their own plate<input type="text" id="hh-t-adds" maxlength="200" value="'+esc(p?p.adds:"")+'" placeholder="e.g. potatoes or rice"></label></div>'
       +'<div><b>Leave out of shared pots</b>'+presetBoxes(f)+'</div>'
       +'<label>Other foods to leave out<input type="text" id="hh-t-avoid" value="'+esc(f.avoid||"")+'" placeholder="Commas between, e.g. mushrooms, olives"></label>'
-      +'<label>Foods to keep small<input type="text" id="hh-t-limit" value="'+esc(f.limit||"")+'" placeholder="Commas between"></label>'
+      +'<label>Foods to keep occasional<input type="text" id="hh-t-limit" value="'+esc(f.limit||"")+'" placeholder="Commas between"></label>'
       +'<label class="inline"><input type="checkbox" id="hh-t-ok"'+(p&&p.ok?" checked":"")+'> They said it\'s OK to keep their food rules on this device</label>'
       +'<div class="chips"><button class="btn" data-hh-tsave="'+(p?p.id:"")+'">Save</button><button class="btn ghost" data-hh-cancel>Cancel</button></div></section>';
   }
