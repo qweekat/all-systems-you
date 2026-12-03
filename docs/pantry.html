@@ -75,6 +75,15 @@ textarea { width: 100%; min-height: 160px; resize: vertical; }
 .checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; }
 .checks label { display: flex; gap: 8px; align-items: flex-start; padding: 4px 2px; cursor: pointer; border-radius: 6px; }
 .checks label:hover { background: var(--sunk); }
+.cb { border: 2px solid var(--accent); }
+.cb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.cbchip { font: inherit; font-size: 0.98rem; min-height: 44px; padding: 8px 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.cbchip[aria-pressed=true] { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 700; }
+.cbchip[aria-pressed=true]::before { content: "✓"; }
+.cbchip .cbd { width: 10px; height: 10px; border-radius: 50%; background: var(--note); flex: none; }
+.cbchip .cbd.avoid { background: var(--bad); } .cbchip .cbd.ask, .cbchip .cbd.limit { background: var(--warn); }
+.cb-nav { display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; }
+.cb-nav .btn { min-height: 44px; }
 .wdot { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; vertical-align: middle; cursor: pointer; background: var(--note); margin-left: 4px; }
 .wdot.avoid { background: var(--bad); } .wdot.ask, .wdot.limit { background: var(--warn); }
 .wbox { display: grid; gap: 6px; margin-top: 6px; }
@@ -147,6 +156,9 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   <!-- 1. Pantry -->
   <section class="panel" id="p-pantry" data-panel="pantry">
     <div class="card">
+      <div class="row"><button class="btn primary" id="btn-cupboard">Walk through my cupboards</button>
+        <span class="small muted">One shelf at a time. Tap what you see. No labels needed.</span></div>
+      <div id="cupboard"></div>
       <div class="row">
         <input type="search" id="pantry-search" placeholder="Find an item…" aria-label="Find an item">
         <button class="btn sm" id="btn-staples">I have my usual spices and oils</button>
@@ -1309,7 +1321,9 @@ var HH = (function(){
     }
     cooking = saved;
     let raw = ''; try { raw = localStorage.getItem(KEY) || ''; } catch (e) {}
-    localStorage.setItem('pantryplanner.ready', JSON.stringify({ at: Date.now(), sig: sigOf(raw + '|' + JSON.stringify(USER_RULES)), r: out }));
+    // Pantry items that don't fit your food rules, so the daily app never suggests them.
+    const bad = Object.values(ITEM).filter(i => { const w = warnFor(i.n + ' ' + (i.label?.ingredients || '')); return w && w.lvl === 'avoid' && (state.warnOff || {})[i.id] !== w.text; }).map(i => i.id);
+    localStorage.setItem('pantryplanner.ready', JSON.stringify({ at: Date.now(), sig: sigOf(raw + '|' + JSON.stringify(USER_RULES)), r: out, bad }));
   }
 
   // ---------- Tabs ----------
@@ -1333,6 +1347,101 @@ var HH = (function(){
     const h = hits.find(x => x.rule.level === lvl);
     return { lvl, text: `${h.rule.label}: ${h.rule.why}` };
   }
+
+  // ---------- Cupboard walk-through ----------
+  // One shelf at a time, tap what you have. A name that matches a starter item ticks that item;
+  // anything else is added as your own item in that section. No label needed.
+  const CUPBOARD = [
+    ['Spice rack', 'spice', ['salt', 'pepper', 'Garlic powder', 'Onion powder', 'cumin', 'Ground coriander', 'Turmeric', 'oregano', 'thyme', 'Sage', 'bay', 'Rosemary', 'Dried basil', 'Dried dill', 'Dried mint', 'Marjoram', 'Dried parsley', 'Ground ginger', 'Cardamom', 'Cinnamon', 'Cloves', 'Nutmeg', 'Allspice', 'Fennel seed', 'Mustard seed', 'Celery seed', 'Epazote', 'Smoked paprika', 'Paprika', 'Chili powder', 'Red chile flakes', 'Cayenne', 'Vanilla extract']],
+    ['Oils and fats', 'spice', ['oliveoil', 'Avocado oil', 'Coconut oil', 'Toasted sesame oil', 'Ghee', 'Butter', 'Beef tallow', 'Lard']],
+    ['Sauces and jars', 'spice', ['Coconut aminos', 'Fish sauce', 'Tahini', 'Lime juice (bottled)', 'Lemon juice (bottled)', 'Tomato paste', 'Tomato juice', 'Olives', 'Capers', 'Mustard', 'Mayonnaise', 'Ketchup', 'Hot sauce', 'Salsa', 'Pesto', 'Soy sauce', 'Vinegar', 'Nutritional yeast']],
+    ['Baking and sweeteners', 'pantry', ['Baking soda', 'Baking powder', 'Buckwheat flour', 'Chickpea flour', 'Cassava flour', 'Coconut flour', 'Arrowroot', 'Tapioca flour', 'Almond flour', 'Pea protein powder', 'Psyllium husk', 'Ground flaxseed', 'Chia seeds', 'Inulin', 'Stevia', 'Monk fruit', 'Honey', 'Maple syrup', 'Coconut sugar', 'Cocoa powder']],
+    ['Cans, nuts and dry goods', 'pantry', ['broth', 'chickpeas', 'Canned black beans', 'Dried beans', 'Canned pumpkin', 'Artichoke hearts', 'Coconut milk (canned)', 'Diced tomatoes (canned)', 'Canned salmon', 'Sardines', 'Canned tuna', 'Quinoa', 'Buckwheat groats', 'Walnuts', 'Pepitas', 'Sunflower seeds', 'Sesame seeds', 'Sunflower seed butter', 'Almonds', 'Pecans', 'Almond butter', 'Peanut butter', 'Oats', 'Gluten-free pasta']],
+  ];
+  const cbSlug = n => n.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  // What a chip stands for: a starter item, one of your own items with that name, or a new one to add.
+  function cbEntry(x, sec) {
+    if (ITEMS.some(i => i.id === x)) return { id: x, n: ITEM[x].n };
+    const own = Object.values(ITEM).find(i => i.n.toLowerCase() === x.toLowerCase());
+    return own ? { id: own.id, n: own.n } : { id: 'x_' + cbSlug(x) + '_cb', n: x, add: sec };
+  }
+  let cbOpen = false;
+  function renderCupboard() {
+    const el = document.getElementById('cupboard');
+    if (!cbOpen) { el.innerHTML = ''; return; }
+    const k = Math.min(Math.max(state.cbShelf || 0, 0), CUPBOARD.length - 1);
+    const [title, sec, list] = CUPBOARD[k];
+    const fit = [], off = [];
+    for (const x of list) {
+      const e = cbEntry(x, sec), w = warnFor(e.n);
+      const wOff = w && (state.warnOff || {})[e.id] === w.text;
+      const chip = `<button class="cbchip" data-cb="${esc(x)}" aria-pressed="${!!state.pantry[e.id]}">${esc(e.n)}${w && !wOff && w.lvl !== 'avoid' ? `<span class="cbd ${w.lvl}" title="${esc(w.text)}"></span>` : ''}</button>`;
+      (w && !wOff && w.lvl === 'avoid' ? off : fit).push(chip);
+    }
+    const own = state.custom.filter(c => c.cbShelf === k && !list.some(x => cbEntry(x, sec).id === c.id))
+      .map(c => `<button class="cbchip" data-cbid="${esc(c.id)}" aria-pressed="${!!state.pantry[c.id]}">${esc(c.n)}</button>`);
+    const n = list.filter(x => state.pantry[cbEntry(x, sec).id]).length + state.custom.filter(c => c.cbShelf === k && state.pantry[c.id]).length;
+    el.innerHTML = `<div class="card cb">
+      <div class="section-h"><h2>${esc(title)}</h2><span class="small muted">Shelf ${k + 1} of ${CUPBOARD.length} · ${n} ticked</span></div>
+      <div class="cb-chips">${fit.join('')}${own.join('')}</div>
+      ${off.length ? `<details class="small"${state.cbOffOpen ? ' open' : ''} data-cboff><summary>Don't fit your food rules (${off.length}). Tap only if you have them for someone else.</summary><div class="cb-chips" style="margin-top:8px">${off.join('')}</div></details>` : ''}
+      <p class="small muted">A yellow or blue dot means keep it small or check the label. Tap it to see why.</p>
+      <div class="row"><input type="text" id="cb-more" placeholder="Something else on this shelf" aria-label="Something else on this shelf"><button class="btn" id="cb-add">Add</button></div>
+      <div id="cb-warn"></div>
+      <div class="cb-nav">
+        <button class="btn" data-cbgo="-1" ${k === 0 ? 'disabled' : ''}>‹ Back</button>
+        ${k < CUPBOARD.length - 1 ? `<button class="btn primary" data-cbgo="1">Next shelf ›</button>` : `<button class="btn primary" data-cbdone="1">Done</button>`}
+      </div>
+      <p class="small"><button class="btn ghost sm" data-cbdone="1">Close</button></p>
+    </div>`;
+  }
+  function cbToggle(id, n, add, k) {
+    if (state.pantry[id]) {
+      delete state.pantry[id];
+      // Items added here and never given label details go away again when you untick them.
+      const c = state.custom.find(x => x.id === id);
+      if (c && c.cbShelf != null && !c.label) state.custom = state.custom.filter(x => x.id !== id);
+    } else {
+      if (add && !state.custom.some(x => x.id === id)) state.custom.push({ id, n, c: add, cbShelf: k });
+      state.pantry[id] = 1;
+      const w = warnFor(n);
+      if (w && (state.warnOff || {})[id] !== w.text) toast(w.text);
+    }
+    save(); rebuild(); renderCounts(); renderCupboard(); renderPantry();
+  }
+  function cbAddTyped() {
+    const box = document.getElementById('cb-more'), n = box.value.trim();
+    if (!n) return;
+    const k = state.cbShelf || 0, [, sec] = CUPBOARD[k], e = cbEntry(n, sec);
+    if (e.add) state.custom.push({ id: e.id, n, c: sec, cbShelf: k });
+    state.pantry[e.id] = 1;
+    save(); rebuild(); renderCounts(); renderCupboard(); renderPantry(); toast(`Added ${n}`);
+    document.getElementById('cb-more').focus();
+  }
+  document.getElementById('btn-cupboard').addEventListener('click', () => {
+    cbOpen = !cbOpen; renderCupboard();
+    if (cbOpen) document.getElementById('cupboard').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  document.getElementById('cupboard').addEventListener('click', e => {
+    const t = e.target.closest('button'); if (!t) return;
+    const k = state.cbShelf || 0, [, sec] = CUPBOARD[k];
+    if (t.dataset.cb) {
+      const d = e.target.closest('.cbd');
+      if (d) { toast(d.title); return; }
+      const x = cbEntry(t.dataset.cb, sec); cbToggle(x.id, x.n, x.add, k); return;
+    }
+    if (t.dataset.cbid) { const c = ITEM[t.dataset.cbid]; if (c) cbToggle(c.id, c.n, null, k); return; }
+    if (t.dataset.cbgo) { state.cbShelf = k + +t.dataset.cbgo; save(); renderCupboard(); document.getElementById('cupboard').scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
+    if (t.dataset.cbdone) { cbOpen = false; state.cbShelf = 0; save(); renderCupboard(); toast('Pantry saved'); return; }
+    if (t.id === 'cb-add') cbAddTyped();
+  });
+  document.getElementById('cupboard').addEventListener('toggle', e => { if (e.target.dataset && 'cboff' in e.target.dataset) { state.cbOffOpen = e.target.open; save(); } }, true);
+  document.getElementById('cupboard').addEventListener('keydown', e => { if (e.target.id === 'cb-more' && e.key === 'Enter') { e.preventDefault(); cbAddTyped(); } });
+  document.getElementById('cupboard').addEventListener('input', e => {
+    if (e.target.id !== 'cb-more') return;
+    const w = warnFor(e.target.value);
+    document.getElementById('cb-warn').innerHTML = w ? `<p class="warn-line ${w.lvl}">${esc(w.text)}</p>` : '';
+  });
 
   // ---------- 1. Pantry ----------
   // Items you added show just the name and a warning dot; "edit" opens section, label details and remove.
@@ -1617,9 +1726,9 @@ var HH = (function(){
     if (!label) { el.innerHTML = ''; return; }
     el.innerHTML = `<div class="card" style="background:var(--sunk)">
       <h3>${label.editId ? 'Edit ' + esc(label.name || 'this item') : 'Check these against the label'}</h3>
-      <p class="small muted">Photo reading often mixes up numbers, like 5g read as 59 or 0 read as O. Fix anything that looks off, then save.</p>
+      <p class="small muted">Only the name is needed. Numbers help with carb counts, and you can skip any of them. Yellow ones were likely misread (like 5g read as 59), so check those against the label.</p>
       <div class="row"><input type="text" data-lf="name" value="${esc(label.name)}" placeholder="Product name" aria-label="Product name"></div>
-      <div class="checks">${LABEL_FIELDS.map(([k, t, ty]) => `<label style="flex-direction:column;gap:2px;cursor:default"><span class="small ${label.missing.includes(k) || label.suspect.includes(k) ? 'warn-line limit' : 'muted'}">${t}${label.missing.includes(k) ? ' (not found)' : label.suspect.includes(k) ? ' (looks off, check it)' : ''}</span>
+      <div class="checks">${LABEL_FIELDS.map(([k, t, ty]) => `<label style="flex-direction:column;gap:2px;cursor:default"><span class="small ${label.suspect.includes(k) && !label.missing.includes(k) ? 'warn-line limit' : 'muted'}">${t}${label.missing.includes(k) ? ' (not found, fine to skip)' : label.suspect.includes(k) ? ' (check this one)' : ''}</span>
         <input type="text" inputmode="${ty === 'num' ? 'decimal' : 'text'}" data-lf="${k}" value="${esc(label.fields[k] ?? '')}"></label>`).join('')}</div>
       <label class="small muted" for="lf-ing">Ingredients</label>
       <textarea id="lf-ing" data-lf="ingredients" style="min-height:80px">${esc(label.ingredients)}</textarea>

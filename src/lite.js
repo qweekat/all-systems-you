@@ -81,12 +81,15 @@ function liteMealOpts(slot){
   if(i>=0) all[0] = [all[0][0], all[0][1]+" (planned)"];
   return all;
 }
+/* Folded Lite sections you opened stay open while you use the page. */
+const LITE_FOLDS = new Set();
+document.addEventListener("toggle", e=>{ const d = e.target; if(d && d.dataset && d.dataset.litefold){ if(d.open) LITE_FOLDS.add(d.dataset.litefold); else LITE_FOLDS.delete(d.dataset.litefold); } }, true);
 function ateListHtml(key, panel){
   const lg = S.log[key]||{}, ate = lg.ate||[];
   if(!ate.length) return "";
   const rows = ate.map((a,i)=>`<div class="lrow"><div><b>${esc((LITE_MEALS.find(m=>m[0]===a.m)||[0,"Meal"])[1])}</b> <small class="muted">${niceTime(a.t)}</small><br><small>${esc(a.items.map(x=>x.n+qLabel(x.q)).join(", ")||"(nothing listed)")}</small></div><span class="chips" style="gap:10px"><button class="linkbtn" data-liteedit="${i}" data-day="${key}">Edit</button><button class="linkbtn" data-liteatedel="${i}" data-day="${key}">Remove</button></span></div>`).join("");
   const lbl = key===ymd(new Date()) ? "Eaten today" : "Eaten that day";
-  return panel ? `<section class="panel"><h2>${lbl}</h2>${rows}</section>` : `<div class="stack" style="gap:4px"><b>${lbl}</b>${rows}</div>`;
+  return panel ? `<details class="panel" data-litefold="ate" ${LITE_FOLDS.has("ate")?"open":""}><summary><b>${lbl}</b> <small class="muted">${ate.length}</small></summary>${rows}</details>` : `<div class="stack" style="gap:4px"><b>${lbl}</b>${rows}</div>`;
 }
 const liteSavedMeal = ()=> LITE.meal ? (S.myMeals||[]).find(m=>m.id===LITE.meal && (m.items||[]).length) : null;
 const liteItems = ()=>{ const plist = pantryList(); return Object.entries(LITE.pick).map(([id,q])=>({id: id.startsWith("n:")?"":id, n:liteItemName(id, plist), q})); };
@@ -142,9 +145,9 @@ function liteRestHtml(key){
   const rest = [...timed, ...untimed].filter(i=>{ if(i.kind!=="routine" || i.skip) return false;
     const rid = i.routineId || ((/^rt:([^:]+)/.exec(i.id)||[])[1]), r = (S.routine||[]).find(x=>x.id===rid);
     return r && !showIn(r,"Lite"); });
-  if(!rest.length) return "";
-  const left = rest.filter(i=>!lg.done[i.id]).length;
-  return `<details class="panel" data-literest="1" ${LITE_REST_OPEN?"open":""}><summary><b>Rest of today's routine</b> <small class="muted">${left?left+" left":"all done"}</small></summary><div class="qlist" style="margin-top:8px">${rest.map(i=>qRow(i,key,lg)).join("")}</div></details>`;
+  const left = rest.filter(i=>!lg.done[i.id]);
+  if(!left.length) return "";
+  return `<details class="panel" data-literest="1" ${LITE_REST_OPEN?"open":""}><summary><b>Rest of today's routine</b> <small class="muted">${left.length} left</small></summary><div class="qlist" style="margin-top:8px">${left.map(i=>qRow(i,key,lg)).join("")}</div></details>`;
 }
 function liteWhy(x){ return x.a ? (x.h ? (LITE_AFTER.find(v=>v[0]===x.h)||[0,Math.abs(x.h)+(x.h<0?" h before":" h after")])[1]+" "+liteName(x.a).toLowerCase()+(x.h<0&&x.due!=null?" (around "+niceTime(fromMins(x.due))+")":"") : (x.a==="wake"||x.a==="bed" ? liteName(x.a).toLowerCase() : x.a==="sunset" ? "at sunset" : "with "+liteName(x.a).toLowerCase())) : "any time today"; }
 function liteIn(m){ const n = Math.max(0, m - liteNowM()), h = Math.floor(n/60); return "in "+(h?h+" h ":"")+(n%60)+" min"; }
@@ -187,13 +190,130 @@ function liteSetWhenHtml(){
       <small class="muted">To remove one or change everything about it, go to <button class="linkbtn" data-goto="supps">More, then Supplements &amp; routine</button>.</small>
     </details>`;
 }
+/* What you ate vs. what a day needs, with foods from your pantry to add.
+   Counts servings from the eaten log (lg.ate): vegetables, protein at each main meal, and fiber foods
+   (beans, whole grains, seeds, berries). Goals are yours to change. Suggestions come only from foods
+   ticked in your pantry that fit your food rules (the Pantry page writes the ones that don't).
+   Heavier carbs (beans, grains) are suggested for dinner, never breakfast. */
+const ECK_GROUP = {
+  veg: "chard spinach zucchini cucumber snappeas asparagus artichoke leeks beets butternut acorn piepumpkin pumpkincan mesclun edamame m_roastveg",
+  prot: "chicken bison lamb sablefish trout salmoncan sardines steak beefcheek soupbones m_shredded m_bison m_patties m_meatballs m_barbacoa m_chickenstew m_lambstew peaprotein edamame eggs",
+  fib: "driedbeans blackbeans chickpeas m_beans quinoa m_quinoa buckwheat m_buckwheat chia m_chiajam psyllium flax pacha sesame sunflower pepitas walnuts raspberries kiwi m_lambstew"
+};
+/* Mixed dishes count toward more than one group. */
+const ECK_ALSO = { m_chickenstew: ["veg"], m_lambstew: ["veg"], m_bison: ["veg"] };
+const ECK_WORDS = {
+  prot: /\b(chicken|beef|bison|lamb|pork|turkey|fish|salmon|trout|cod|halibut|sardines?|tuna|eggs?|elk|venison|steak|meat|meatballs?|patt(?:y|ies)|shrimp|scallops?|protein)\b/i,
+  veg: /\b(salad|greens|kale|chard|spinach|zucchini|squash|cucumbers?|broccoli|cauliflower|cabbage|bok choy|asparagus|lettuce|arugula|celery|veg(?:gie|etable)?s?|leeks?|beets?|mushrooms?|okra|brussels|green beans|snap peas|radish(?:es)?|fennel|artichokes?|collards?)\b/i,
+  fib: /\b(beans?|chickpeas?|garbanzos?|chia|flax(?:seed)?|psyllium|quinoa|buckwheat|seeds?|berr(?:y|ies)|kiwi|pacha)\b/i
+};
+const ECK_NAMES = { veg: "Vegetables", prot: "Protein", fib: "Fiber foods" };
+const ECK_DEF = { veg: 5, protMeals: 3, fib: 2 };
+function eckGoals(){ return Object.assign({}, ECK_DEF, S.eatGoals||{}); }
+function eckGroups(it){
+  const id = it.id||"", out = new Set();
+  for(const [g, ids] of Object.entries(ECK_GROUP)) if((" "+ids+" ").includes(" "+id+" ")) out.add(g);
+  for(const g of (ECK_ALSO[id]||[])) out.add(g);
+  if(!out.size) for(const [g, re] of Object.entries(ECK_WORDS)) if(re.test(it.n||"")) out.add(g);
+  return [...out];
+}
+function eckTally(key){
+  const ate = ((S.log[key]||{}).ate)||[], t = { veg:0, fib:0, protMeals:new Set(), meals:new Set(), ids:new Set(), unknown:[] };
+  for(const a of ate){
+    if(a.m!=="s") t.meals.add(a.m);
+    for(const it of (a.items||[])){
+      const q = Number(it.q)||1, gs = eckGroups(it);
+      if(it.id) t.ids.add(it.id);
+      if(!gs.length) t.unknown.push(it.n);
+      if(gs.includes("veg")) t.veg += q;
+      if(gs.includes("fib")) t.fib += q;
+      if(gs.includes("prot") && a.m!=="s") t.protMeals.add(a.m);
+    }
+  }
+  return t;
+}
+/* Pantry foods for a group: ticked in the pantry, fit your rules, not already eaten that day. */
+function eckPantry(g, t){
+  let bad = []; try{ bad = (JSON.parse(localStorage.getItem("pantryplanner.ready")||"{}").bad)||[]; }catch(_){}
+  return pantryList().filter(p=>p.have && !p.mine && !bad.includes(p.id) && !t.ids.has(p.id) && eckGroups(p).includes(g)).slice(0, 5);
+}
+/* Which meal a food goes with: heavier carbs at dinner, cucumber at breakfast, chia and psyllium any time. */
+function eckSlot(id, g, t){
+  if(g==="prot") return ["b","l","d"].find(m=>!t.protMeals.has(m)) || "l";
+  if(/^(cucumber|pacha)$/.test(id)) return "b";
+  if(/^(chia|psyllium|flax|m_chiajam)$/.test(id)) return "";
+  if(g==="fib") return /^(raspberries|kiwi|walnuts|sesame|sunflower|pepitas)$/.test(id) ? "s" : "d";
+  return /^(cucumber|mesclun|snappeas)$/.test(id) ? "l" : "d";
+}
+const ECK_SLOTN = { b:"breakfast", l:"lunch", s:"a snack", d:"dinner", "":"any time" };
+function eckTarget(key){
+  const ev = ((S.log[key]||{}).ev)||{}, late = new Date().getHours() >= 19;
+  return (ev.closed || late || key!==ymd(new Date())) ? ymd(new Date(parseYmd(key).getTime()+864e5)) : key;
+}
+function eatCheckHtml(key){
+  eckSync(key);
+  const ate = ((S.log[key]||{}).ate)||[];
+  const plan = ((S.addPlan||{})[key]||[]).filter(x=>!x.done);
+  const planHtml = plan.length ? `<section class="panel"><h2>Planned to add today</h2><div class="chips" style="gap:8px">${plan.map(x=>`<button class="btn ghost" data-eckdone="${esc(x.id)}" data-day="${key}" aria-label="Done: ${esc(x.n)}">${esc(x.n)} <small class="muted">${esc(ECK_SLOTN[x.m]||"")}</small></button>`).join("")}</div><small class="muted">Tap one when you've had it. Logging it with Eating now ticks it off too.</small></section>` : "";
+  if(!ate.length) return planHtml;
+  const G = eckGoals(), t = eckTally(key), tgt = eckTarget(key), isTmrw = tgt!==key;
+  const rows = [
+    ["veg", t.veg, G.veg, "servings"],
+    ["prot", t.protMeals.size, G.protMeals, "meals"],
+    ["fib", t.fib, G.fib, "servings"]
+  ];
+  const short = rows.filter(r=>r[1] < r[2]);
+  const have = new Set(((S.addPlan||{})[tgt]||[]).map(x=>x.id));
+  const sum = rows.map(([g,v,goal])=>`${ECK_NAMES[g]} ${fmtQ(v)}/${goal}`).join(" · ");
+  const body = short.length ? short.map(([g,v,goal,u])=>{
+    const opts = eckPantry(g, t);
+    const need = goal - v;
+    return `<div class="stack" style="gap:4px;margin-top:8px"><b>${esc(ECK_NAMES[g])}: ${fmtQ(v)} of ${goal} ${u}</b>
+      <small class="muted">${g==="prot" ? `Add protein to ${["b","l","d"].filter(m=>!t.protMeals.has(m)).map(m=>ECK_SLOTN[m]).join(" and ")||"a meal"}.` : `About ${fmtQ(need)} more ${need===1?"serving":"servings"}.`} ${opts.length ? `Tap to add ${isTmrw?"to tomorrow":"later today"}:` : "Nothing for this is ticked in your pantry yet."}</small>
+      ${opts.length?`<div class="chips" style="gap:8px">${opts.map(p=>{ let m = eckSlot(p.id, g, t); if(!isTmrw && m && t.meals.has(m)) m = ["l","d"].find(x=>!t.meals.has(x)) || ""; return `<button class="btn ${have.has(p.id)?"":"ghost"}" data-eckadd="${esc(p.id)}" data-eckm="${m}" data-day="${key}">${have.has(p.id)?"✓ ":""}${esc(p.n)} <small style="opacity:.75;font-weight:400">${esc(ECK_SLOTN[m])}</small></button>`; }).join("")}</div>`:""}</div>`;
+  }).join("") : `<p>All three goals met. Nice work.</p>`;
+  const goalsHtml = `<details style="margin-top:8px"><summary><small>Change the goals</small></summary><div class="stack" style="gap:6px">
+    ${[["veg","Vegetable servings a day",1,10],["protMeals","Meals with protein",1,4],["fib","Fiber food servings a day",0,6]].map(([k,l,a,b])=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400">${l}<select data-eckgoal="${k}" style="width:auto">${Array.from({length:b-a+1},(_,i)=>a+i).map(v=>`<option ${v===G[k]?"selected":""}>${v}</option>`).join("")}</select></label>`).join("")}
+    <small class="muted">A serving is ½ cup cooked or 1 cup raw leafy vegetables; for fiber foods, ½ cup beans or grains, 1 tbsp seeds, or ½ cup berries.</small>
+    ${t.unknown.length?`<small class="muted">Not counted (I couldn't tell what group): ${esc([...new Set(t.unknown)].join(", "))}.</small>`:""}</div></details>`;
+  const open = LITE_FOLDS.has("eck");
+  return planHtml + `<details class="panel" data-litefold="eck" ${open?"open":""}><summary><b>${isTmrw?"How today looked":"How today is going"}</b><br><small class="muted" style="white-space:normal">${sum}</small></summary>${body}${goalsHtml}</details>`;
+}
+function eckClick(t){
+  const key = t.dataset.day || ymd(new Date());
+  if(t.dataset.eckadd){
+    const tgt = eckTarget(key), P = (S.addPlan = S.addPlan||{}), list = (P[tgt] = P[tgt]||[]), i = list.findIndex(x=>x.id===t.dataset.eckadd);
+    if(i>=0){ list.splice(i,1); toast("Taken off"); }
+    else { const p = pantryList().find(x=>x.id===t.dataset.eckadd); list.push({id:t.dataset.eckadd, n:p?p.n:t.dataset.eckadd, m:t.dataset.eckm||""}); toast(`Added for ${tgt===ymd(new Date())?"later today":"tomorrow"}. It shows on Lite.`); }
+    for(const k of Object.keys(P)) if(k < ymd(new Date(Date.now()-7*864e5))) delete P[k];
+    save(); render(); return true;
+  }
+  if(t.dataset.eckdone){ const it = ((S.addPlan||{})[key]||[]).find(x=>x.id===t.dataset.eckdone); if(it){ it.done = 1; save(); render(); toast(`${it.n}: done`); } return true; }
+  return false;
+}
+function eckChange(t){
+  if(!t.dataset.eckgoal) return false;
+  S.eatGoals = Object.assign({}, S.eatGoals||{}, {[t.dataset.eckgoal]: Number(t.value)}); save(); render(); return true;
+}
+/* Logging a planned food with Eating now ticks it off. */
+function eckSync(key){
+  const list = (S.addPlan||{})[key]; if(!list) return;
+  const ids = new Set((((S.log[key]||{}).ate)||[]).flatMap(a=>(a.items||[]).map(x=>x.id)));
+  for(const x of list) if(ids.has(x.id)) x.done = 1;
+}
+/* Foods planned for today go first in the Eating now list. */
+function eckFirst(list, key){
+  const ids = new Set(((S.addPlan||{})[key]||[]).filter(x=>!x.done).map(x=>x.id));
+  return ids.size ? [...list.filter(p=>ids.has(p.id)).map(p=>Object.assign({}, p, {planned:true})), ...list.filter(p=>!ids.has(p.id))] : list;
+}
+
 function renderLite(){
   const key = ymd(new Date()), lg = S.log[key]||{done:{}}, ev = lg.ev||{}, now = liteNowM();
   const all = liteSupps(key), open = all.filter(x=>!x.done);
   const dueNow = open.filter(x=>x.due!=null && x.due<=now), soon = open.filter(x=>x.due!=null && x.due>now).sort((a,b)=>a.due-b.due), unset = open.filter(x=>!x.a && !x.rt), rtAny = open.filter(x=>!x.a && x.rt);
   const oz = waterOz(lg), goal = Number(waterGoalNow())||64;
   if(LITE.eat){
-    const plist = pantryList(), picked = LITE.pick;
+    const plist = eckFirst(pantryList(), LITE.day||key), picked = LITE.pick;
     view.innerHTML = `<div class="stack lite">
       <section class="panel"><h2>${LITE.edit>=0?"Change what you ate":LITE.day?"What you ate":"Eating now"}</h2>${LITE.day?`<small class="muted">For ${esc(DAYS_LONG[parseYmd(LITE.day).getDay()])}, ${esc(parseYmd(LITE.day).toLocaleDateString(undefined,{month:"long",day:"numeric"}))}</small>`:""}
         <div class="chips" style="gap:8px">${LITE_MEALS.map(([m,n])=>`<button class="btn ${LITE.eat===m?"":"ghost"}" data-liteslot="${m}">${n}</button>`).join("")}</div>
@@ -209,7 +329,7 @@ function renderLite(){
       ${(()=>{ const mo = liteMealOpts(LITE.eat); return `<section class="panel"><h2>Your meals</h2>${mo.length?`<div class="stack" style="gap:4px">${mo.map(([id,n])=>`<button class="lpick ${LITE.meal===id?"on":""}" data-litemeal="${esc(id)}">${esc(n)}</button>`).join("")}</div>`:`<small class="muted">None yet for this meal. Pick foods below and tick "Save this as a meal".</small>`}</section>`; })()}
       <section class="panel"><h2>From your pantry</h2>
         <input type="search" id="lite-q" style="width:100%;padding:10px;font-size:16px;border-radius:10px;border:1px solid var(--line,#ccc)" placeholder="Find a food…" aria-label="Find a food">
-        <div class="stack" style="gap:4px" id="lite-plist">${plist.map(p=>`<button class="lpick ${picked[p.id]?"on":""}" data-litepick="${esc(p.id)}" data-n="${esc(p.n.toLowerCase())}">${esc(p.n)}${p.mine?` <small class="muted">yours</small>`:p.have?"":` <small class="muted">not in pantry</small>`}${picked[p.id]?` <b>× ${esc(fmtQ(picked[p.id]))}</b>`:""}</button>`).join("")}</div>
+        <div class="stack" style="gap:4px" id="lite-plist">${plist.map(p=>`<button class="lpick ${picked[p.id]?"on":""}" data-litepick="${esc(p.id)}" data-n="${esc(p.n.toLowerCase())}">${esc(p.n)}${p.planned?` <small class="muted">planned</small>`:""}${p.mine?` <small class="muted">yours</small>`:p.have?"":` <small class="muted">not in pantry</small>`}${picked[p.id]?` <b>× ${esc(fmtQ(picked[p.id]))}</b>`:""}</button>`).join("")}</div>
       </section></div>`;
     return;
   }
@@ -231,7 +351,8 @@ function renderLite(){
     ${liteFeelHtml(key)}
     ${prnHtml(key, lg)}
     ${ateListHtml(key, true)}
-    ${rtAny.length?`<section class="panel"><h2>Today, whenever it happens</h2>${rtAny.map(x=>liteRow(x,key,true)).join("")}</section>`:""}
+    ${eatCheckHtml(key)}
+    ${rtAny.length?`<details class="panel" data-litefold="any" ${LITE_FOLDS.has("any")?"open":""}><summary><b>Today, whenever it happens</b> <small class="muted">${rtAny.length} left</small></summary>${rtAny.map(x=>liteRow(x,key,true)).join("")}</details>`:""}
     ${unset.length?`<details class="panel"><summary><b>Any time today (${unset.length})</b></summary>${unset.map(x=>liteRow(x,key,true)).join("")}</details>`:""}
     ${liteRestHtml(key)}
     ${liteSetWhenHtml()}

@@ -167,7 +167,7 @@ table.rep{width:100%;border-collapse:collapse;font-size:.92rem}table.rep th,tabl
     <button role="tab" data-tab="more" aria-selected="false">More</button>
   </nav>
   <main id="view"></main>
-  <footer class="muted" style="padding:16px 0 32px;font-size:.85rem;line-height:1.4"><b>all systems you</b>. Your health is complicated. Managing it shouldn't be.<br>all systems you helps you follow the plan you and your care team set. It is not medical advice and does not replace your doctor, dietitian or nurse. Check with them before changing your diet, medicines or supplements. Everything you enter stays on this device. Free and open source under the GNU AGPL 3.0. <a href="sources.html">Sources</a>. <span class="appver">Version 0.31.0.</span></footer>
+  <footer class="muted" style="padding:16px 0 32px;font-size:.85rem;line-height:1.4"><b>all systems you</b>. Your health is complicated. Managing it shouldn't be.<br>all systems you helps you follow the plan you and your care team set. It is not medical advice and does not replace your doctor, dietitian or nurse. Check with them before changing your diet, medicines or supplements. Everything you enter stays on this device. Free and open source under the GNU AGPL 3.0. <a href="sources.html">Sources</a>. <span class="appver">Version 0.32.0.</span></footer>
 </div>
 <div class="toast" id="toast" hidden></div>
 
@@ -1505,12 +1505,13 @@ function eatingWindow(d){
 function prnHtml(key, lg){
   const list = S.supplements.filter(s=>s.active && s.asNeeded); if(!list.length) return "";
   const taken = lg.prn||[];
-  return `<section class="panel"><h2>As needed</h2><div class="stack" style="gap:10px">${list.map(s=>{
+  const n = taken.filter(x=>list.some(s=>s.id===x.id)).length;
+  return `<details class="panel" data-litefold="prn" ${typeof LITE_FOLDS!=="undefined"&&LITE_FOLDS.has("prn")?"open":""}><summary><b>As needed</b> <small class="muted">${n?"taken "+n+" today":"none today"}</small></summary><div class="stack" style="gap:10px;margin-top:8px">${list.map(s=>{
     const mine = taken.filter(x=>x.id===s.id), max = Number(s.maxPerDay)||0, full = max>0 && mine.length>=max;
     return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(s.name)}</b>${s.dose?` <small class="muted">${esc(s.dose)}</small>`:""}<br>
       <small class="muted">${mine.length?"Taken "+mine.length+(max?" of "+max:"")+" today: "+mine.map(x=>niceTime(x.t)).join(", "):(max?"Up to "+max+" a day. Not taken today.":"Not taken today.")}</small>
       ${full?`<br><small style="color:var(--rust,#a4462e)"><b>That's your most for today.</b></small>`:""}</div>
-      <div class="chips" style="gap:8px"><button class="btn ${full?"ghost":""}" data-prn="${esc(s.id)}" data-day="${key}">${full?"Took another":"Took it"}</button>${mine.length?`<button class="linkbtn" data-prnundo="${esc(s.id)}" data-day="${key}">Undo</button>`:""}</div></div>`; }).join("")}</div></section>`;
+      <div class="chips" style="gap:8px"><button class="btn ${full?"ghost":""}" data-prn="${esc(s.id)}" data-day="${key}">${full?"Took another":"Took it"}</button>${mine.length?`<button class="linkbtn" data-prnundo="${esc(s.id)}" data-day="${key}">Undo</button>`:""}</div></div>`; }).join("")}</div></details>`;
 }
 function renderDay(offset){
   const d = addDays(new Date(), offset), key = ymd(d), lg = S.log[key]||{done:{},water:0};
@@ -1570,7 +1571,7 @@ function renderDay(offset){
 
 /* ---------- More: everything that isn't today, as big tiles ---------- */
 const MORE_TILES = [["diagnoses","My diagnoses","Add a diagnosis any time"],["supps","Supplements & routine","What you take and when"],["week","Meals & freezer","The week's meals"],["notes","Notes","Notes and questions"],["labs","Labs & visits","Results and visits"],
-  ["lookback","Look back","Last 7 to 30 days, printable"],["visit","For my visit","Summary to print or send"],["since","Since my last visit","What I actually did: supplements, routine, food"],["household","Household","People you share meals with, food cards"],["rules","My rules","Limits, food lists, food breaks"],["settings","Times & reminders","Times, water, rhythm, backups"],["phone","Phone shortcuts","One-tap buttons, reminders, backups"]];
+  ["lookback","Look back","Last 7 to 30 days, printable"],["visit","For my visit","Summary to print or send"],["since","Since my last visit","What I actually did: supplements, routine, food"],["aftervisit","After a visit","Write down what changed: answers, meds, to-dos, next visit"],["household","Household","People you share meals with, food cards"],["rules","My rules","Limits, food lists, food breaks"],["settings","Times & reminders","Times, water, rhythm, backups"],["phone","Phone shortcuts","One-tap buttons, reminders, backups"]];
 MORE_TILES.unshift(["setup","Setup guide","Answer a few questions to fit the app to you"]);
 MORE_TILES.push(["ai","Your own AI (optional)","Use Claude, ChatGPT or Gemini if you want. Off until you turn it on"]);
 const SOURCES_LINK = ' (see the <a href="sources.html">Sources page</a>)';
@@ -1740,12 +1741,15 @@ function liteMealOpts(slot){
   if(i>=0) all[0] = [all[0][0], all[0][1]+" (planned)"];
   return all;
 }
+/* Folded Lite sections you opened stay open while you use the page. */
+const LITE_FOLDS = new Set();
+document.addEventListener("toggle", e=>{ const d = e.target; if(d && d.dataset && d.dataset.litefold){ if(d.open) LITE_FOLDS.add(d.dataset.litefold); else LITE_FOLDS.delete(d.dataset.litefold); } }, true);
 function ateListHtml(key, panel){
   const lg = S.log[key]||{}, ate = lg.ate||[];
   if(!ate.length) return "";
   const rows = ate.map((a,i)=>`<div class="lrow"><div><b>${esc((LITE_MEALS.find(m=>m[0]===a.m)||[0,"Meal"])[1])}</b> <small class="muted">${niceTime(a.t)}</small><br><small>${esc(a.items.map(x=>x.n+qLabel(x.q)).join(", ")||"(nothing listed)")}</small></div><span class="chips" style="gap:10px"><button class="linkbtn" data-liteedit="${i}" data-day="${key}">Edit</button><button class="linkbtn" data-liteatedel="${i}" data-day="${key}">Remove</button></span></div>`).join("");
   const lbl = key===ymd(new Date()) ? "Eaten today" : "Eaten that day";
-  return panel ? `<section class="panel"><h2>${lbl}</h2>${rows}</section>` : `<div class="stack" style="gap:4px"><b>${lbl}</b>${rows}</div>`;
+  return panel ? `<details class="panel" data-litefold="ate" ${LITE_FOLDS.has("ate")?"open":""}><summary><b>${lbl}</b> <small class="muted">${ate.length}</small></summary>${rows}</details>` : `<div class="stack" style="gap:4px"><b>${lbl}</b>${rows}</div>`;
 }
 const liteSavedMeal = ()=> LITE.meal ? (S.myMeals||[]).find(m=>m.id===LITE.meal && (m.items||[]).length) : null;
 const liteItems = ()=>{ const plist = pantryList(); return Object.entries(LITE.pick).map(([id,q])=>({id: id.startsWith("n:")?"":id, n:liteItemName(id, plist), q})); };
@@ -1801,9 +1805,9 @@ function liteRestHtml(key){
   const rest = [...timed, ...untimed].filter(i=>{ if(i.kind!=="routine" || i.skip) return false;
     const rid = i.routineId || ((/^rt:([^:]+)/.exec(i.id)||[])[1]), r = (S.routine||[]).find(x=>x.id===rid);
     return r && !showIn(r,"Lite"); });
-  if(!rest.length) return "";
-  const left = rest.filter(i=>!lg.done[i.id]).length;
-  return `<details class="panel" data-literest="1" ${LITE_REST_OPEN?"open":""}><summary><b>Rest of today's routine</b> <small class="muted">${left?left+" left":"all done"}</small></summary><div class="qlist" style="margin-top:8px">${rest.map(i=>qRow(i,key,lg)).join("")}</div></details>`;
+  const left = rest.filter(i=>!lg.done[i.id]);
+  if(!left.length) return "";
+  return `<details class="panel" data-literest="1" ${LITE_REST_OPEN?"open":""}><summary><b>Rest of today's routine</b> <small class="muted">${left.length} left</small></summary><div class="qlist" style="margin-top:8px">${left.map(i=>qRow(i,key,lg)).join("")}</div></details>`;
 }
 function liteWhy(x){ return x.a ? (x.h ? (LITE_AFTER.find(v=>v[0]===x.h)||[0,Math.abs(x.h)+(x.h<0?" h before":" h after")])[1]+" "+liteName(x.a).toLowerCase()+(x.h<0&&x.due!=null?" (around "+niceTime(fromMins(x.due))+")":"") : (x.a==="wake"||x.a==="bed" ? liteName(x.a).toLowerCase() : x.a==="sunset" ? "at sunset" : "with "+liteName(x.a).toLowerCase())) : "any time today"; }
 function liteIn(m){ const n = Math.max(0, m - liteNowM()), h = Math.floor(n/60); return "in "+(h?h+" h ":"")+(n%60)+" min"; }
@@ -1846,13 +1850,130 @@ function liteSetWhenHtml(){
       <small class="muted">To remove one or change everything about it, go to <button class="linkbtn" data-goto="supps">More, then Supplements &amp; routine</button>.</small>
     </details>`;
 }
+/* What you ate vs. what a day needs, with foods from your pantry to add.
+   Counts servings from the eaten log (lg.ate): vegetables, protein at each main meal, and fiber foods
+   (beans, whole grains, seeds, berries). Goals are yours to change. Suggestions come only from foods
+   ticked in your pantry that fit your food rules (the Pantry page writes the ones that don't).
+   Heavier carbs (beans, grains) are suggested for dinner, never breakfast. */
+const ECK_GROUP = {
+  veg: "chard spinach zucchini cucumber snappeas asparagus artichoke leeks beets butternut acorn piepumpkin pumpkincan mesclun edamame m_roastveg",
+  prot: "chicken bison lamb sablefish trout salmoncan sardines steak beefcheek soupbones m_shredded m_bison m_patties m_meatballs m_barbacoa m_chickenstew m_lambstew peaprotein edamame eggs",
+  fib: "driedbeans blackbeans chickpeas m_beans quinoa m_quinoa buckwheat m_buckwheat chia m_chiajam psyllium flax pacha sesame sunflower pepitas walnuts raspberries kiwi m_lambstew"
+};
+/* Mixed dishes count toward more than one group. */
+const ECK_ALSO = { m_chickenstew: ["veg"], m_lambstew: ["veg"], m_bison: ["veg"] };
+const ECK_WORDS = {
+  prot: /\b(chicken|beef|bison|lamb|pork|turkey|fish|salmon|trout|cod|halibut|sardines?|tuna|eggs?|elk|venison|steak|meat|meatballs?|patt(?:y|ies)|shrimp|scallops?|protein)\b/i,
+  veg: /\b(salad|greens|kale|chard|spinach|zucchini|squash|cucumbers?|broccoli|cauliflower|cabbage|bok choy|asparagus|lettuce|arugula|celery|veg(?:gie|etable)?s?|leeks?|beets?|mushrooms?|okra|brussels|green beans|snap peas|radish(?:es)?|fennel|artichokes?|collards?)\b/i,
+  fib: /\b(beans?|chickpeas?|garbanzos?|chia|flax(?:seed)?|psyllium|quinoa|buckwheat|seeds?|berr(?:y|ies)|kiwi|pacha)\b/i
+};
+const ECK_NAMES = { veg: "Vegetables", prot: "Protein", fib: "Fiber foods" };
+const ECK_DEF = { veg: 5, protMeals: 3, fib: 2 };
+function eckGoals(){ return Object.assign({}, ECK_DEF, S.eatGoals||{}); }
+function eckGroups(it){
+  const id = it.id||"", out = new Set();
+  for(const [g, ids] of Object.entries(ECK_GROUP)) if((" "+ids+" ").includes(" "+id+" ")) out.add(g);
+  for(const g of (ECK_ALSO[id]||[])) out.add(g);
+  if(!out.size) for(const [g, re] of Object.entries(ECK_WORDS)) if(re.test(it.n||"")) out.add(g);
+  return [...out];
+}
+function eckTally(key){
+  const ate = ((S.log[key]||{}).ate)||[], t = { veg:0, fib:0, protMeals:new Set(), meals:new Set(), ids:new Set(), unknown:[] };
+  for(const a of ate){
+    if(a.m!=="s") t.meals.add(a.m);
+    for(const it of (a.items||[])){
+      const q = Number(it.q)||1, gs = eckGroups(it);
+      if(it.id) t.ids.add(it.id);
+      if(!gs.length) t.unknown.push(it.n);
+      if(gs.includes("veg")) t.veg += q;
+      if(gs.includes("fib")) t.fib += q;
+      if(gs.includes("prot") && a.m!=="s") t.protMeals.add(a.m);
+    }
+  }
+  return t;
+}
+/* Pantry foods for a group: ticked in the pantry, fit your rules, not already eaten that day. */
+function eckPantry(g, t){
+  let bad = []; try{ bad = (JSON.parse(localStorage.getItem("pantryplanner.ready")||"{}").bad)||[]; }catch(_){}
+  return pantryList().filter(p=>p.have && !p.mine && !bad.includes(p.id) && !t.ids.has(p.id) && eckGroups(p).includes(g)).slice(0, 5);
+}
+/* Which meal a food goes with: heavier carbs at dinner, cucumber at breakfast, chia and psyllium any time. */
+function eckSlot(id, g, t){
+  if(g==="prot") return ["b","l","d"].find(m=>!t.protMeals.has(m)) || "l";
+  if(/^(cucumber|pacha)$/.test(id)) return "b";
+  if(/^(chia|psyllium|flax|m_chiajam)$/.test(id)) return "";
+  if(g==="fib") return /^(raspberries|kiwi|walnuts|sesame|sunflower|pepitas)$/.test(id) ? "s" : "d";
+  return /^(cucumber|mesclun|snappeas)$/.test(id) ? "l" : "d";
+}
+const ECK_SLOTN = { b:"breakfast", l:"lunch", s:"a snack", d:"dinner", "":"any time" };
+function eckTarget(key){
+  const ev = ((S.log[key]||{}).ev)||{}, late = new Date().getHours() >= 19;
+  return (ev.closed || late || key!==ymd(new Date())) ? ymd(new Date(parseYmd(key).getTime()+864e5)) : key;
+}
+function eatCheckHtml(key){
+  eckSync(key);
+  const ate = ((S.log[key]||{}).ate)||[];
+  const plan = ((S.addPlan||{})[key]||[]).filter(x=>!x.done);
+  const planHtml = plan.length ? `<section class="panel"><h2>Planned to add today</h2><div class="chips" style="gap:8px">${plan.map(x=>`<button class="btn ghost" data-eckdone="${esc(x.id)}" data-day="${key}" aria-label="Done: ${esc(x.n)}">${esc(x.n)} <small class="muted">${esc(ECK_SLOTN[x.m]||"")}</small></button>`).join("")}</div><small class="muted">Tap one when you've had it. Logging it with Eating now ticks it off too.</small></section>` : "";
+  if(!ate.length) return planHtml;
+  const G = eckGoals(), t = eckTally(key), tgt = eckTarget(key), isTmrw = tgt!==key;
+  const rows = [
+    ["veg", t.veg, G.veg, "servings"],
+    ["prot", t.protMeals.size, G.protMeals, "meals"],
+    ["fib", t.fib, G.fib, "servings"]
+  ];
+  const short = rows.filter(r=>r[1] < r[2]);
+  const have = new Set(((S.addPlan||{})[tgt]||[]).map(x=>x.id));
+  const sum = rows.map(([g,v,goal])=>`${ECK_NAMES[g]} ${fmtQ(v)}/${goal}`).join(" · ");
+  const body = short.length ? short.map(([g,v,goal,u])=>{
+    const opts = eckPantry(g, t);
+    const need = goal - v;
+    return `<div class="stack" style="gap:4px;margin-top:8px"><b>${esc(ECK_NAMES[g])}: ${fmtQ(v)} of ${goal} ${u}</b>
+      <small class="muted">${g==="prot" ? `Add protein to ${["b","l","d"].filter(m=>!t.protMeals.has(m)).map(m=>ECK_SLOTN[m]).join(" and ")||"a meal"}.` : `About ${fmtQ(need)} more ${need===1?"serving":"servings"}.`} ${opts.length ? `Tap to add ${isTmrw?"to tomorrow":"later today"}:` : "Nothing for this is ticked in your pantry yet."}</small>
+      ${opts.length?`<div class="chips" style="gap:8px">${opts.map(p=>{ let m = eckSlot(p.id, g, t); if(!isTmrw && m && t.meals.has(m)) m = ["l","d"].find(x=>!t.meals.has(x)) || ""; return `<button class="btn ${have.has(p.id)?"":"ghost"}" data-eckadd="${esc(p.id)}" data-eckm="${m}" data-day="${key}">${have.has(p.id)?"✓ ":""}${esc(p.n)} <small style="opacity:.75;font-weight:400">${esc(ECK_SLOTN[m])}</small></button>`; }).join("")}</div>`:""}</div>`;
+  }).join("") : `<p>All three goals met. Nice work.</p>`;
+  const goalsHtml = `<details style="margin-top:8px"><summary><small>Change the goals</small></summary><div class="stack" style="gap:6px">
+    ${[["veg","Vegetable servings a day",1,10],["protMeals","Meals with protein",1,4],["fib","Fiber food servings a day",0,6]].map(([k,l,a,b])=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400">${l}<select data-eckgoal="${k}" style="width:auto">${Array.from({length:b-a+1},(_,i)=>a+i).map(v=>`<option ${v===G[k]?"selected":""}>${v}</option>`).join("")}</select></label>`).join("")}
+    <small class="muted">A serving is ½ cup cooked or 1 cup raw leafy vegetables; for fiber foods, ½ cup beans or grains, 1 tbsp seeds, or ½ cup berries.</small>
+    ${t.unknown.length?`<small class="muted">Not counted (I couldn't tell what group): ${esc([...new Set(t.unknown)].join(", "))}.</small>`:""}</div></details>`;
+  const open = LITE_FOLDS.has("eck");
+  return planHtml + `<details class="panel" data-litefold="eck" ${open?"open":""}><summary><b>${isTmrw?"How today looked":"How today is going"}</b><br><small class="muted" style="white-space:normal">${sum}</small></summary>${body}${goalsHtml}</details>`;
+}
+function eckClick(t){
+  const key = t.dataset.day || ymd(new Date());
+  if(t.dataset.eckadd){
+    const tgt = eckTarget(key), P = (S.addPlan = S.addPlan||{}), list = (P[tgt] = P[tgt]||[]), i = list.findIndex(x=>x.id===t.dataset.eckadd);
+    if(i>=0){ list.splice(i,1); toast("Taken off"); }
+    else { const p = pantryList().find(x=>x.id===t.dataset.eckadd); list.push({id:t.dataset.eckadd, n:p?p.n:t.dataset.eckadd, m:t.dataset.eckm||""}); toast(`Added for ${tgt===ymd(new Date())?"later today":"tomorrow"}. It shows on Lite.`); }
+    for(const k of Object.keys(P)) if(k < ymd(new Date(Date.now()-7*864e5))) delete P[k];
+    save(); render(); return true;
+  }
+  if(t.dataset.eckdone){ const it = ((S.addPlan||{})[key]||[]).find(x=>x.id===t.dataset.eckdone); if(it){ it.done = 1; save(); render(); toast(`${it.n}: done`); } return true; }
+  return false;
+}
+function eckChange(t){
+  if(!t.dataset.eckgoal) return false;
+  S.eatGoals = Object.assign({}, S.eatGoals||{}, {[t.dataset.eckgoal]: Number(t.value)}); save(); render(); return true;
+}
+/* Logging a planned food with Eating now ticks it off. */
+function eckSync(key){
+  const list = (S.addPlan||{})[key]; if(!list) return;
+  const ids = new Set((((S.log[key]||{}).ate)||[]).flatMap(a=>(a.items||[]).map(x=>x.id)));
+  for(const x of list) if(ids.has(x.id)) x.done = 1;
+}
+/* Foods planned for today go first in the Eating now list. */
+function eckFirst(list, key){
+  const ids = new Set(((S.addPlan||{})[key]||[]).filter(x=>!x.done).map(x=>x.id));
+  return ids.size ? [...list.filter(p=>ids.has(p.id)).map(p=>Object.assign({}, p, {planned:true})), ...list.filter(p=>!ids.has(p.id))] : list;
+}
+
 function renderLite(){
   const key = ymd(new Date()), lg = S.log[key]||{done:{}}, ev = lg.ev||{}, now = liteNowM();
   const all = liteSupps(key), open = all.filter(x=>!x.done);
   const dueNow = open.filter(x=>x.due!=null && x.due<=now), soon = open.filter(x=>x.due!=null && x.due>now).sort((a,b)=>a.due-b.due), unset = open.filter(x=>!x.a && !x.rt), rtAny = open.filter(x=>!x.a && x.rt);
   const oz = waterOz(lg), goal = Number(waterGoalNow())||64;
   if(LITE.eat){
-    const plist = pantryList(), picked = LITE.pick;
+    const plist = eckFirst(pantryList(), LITE.day||key), picked = LITE.pick;
     view.innerHTML = `<div class="stack lite">
       <section class="panel"><h2>${LITE.edit>=0?"Change what you ate":LITE.day?"What you ate":"Eating now"}</h2>${LITE.day?`<small class="muted">For ${esc(DAYS_LONG[parseYmd(LITE.day).getDay()])}, ${esc(parseYmd(LITE.day).toLocaleDateString(undefined,{month:"long",day:"numeric"}))}</small>`:""}
         <div class="chips" style="gap:8px">${LITE_MEALS.map(([m,n])=>`<button class="btn ${LITE.eat===m?"":"ghost"}" data-liteslot="${m}">${n}</button>`).join("")}</div>
@@ -1868,7 +1989,7 @@ function renderLite(){
       ${(()=>{ const mo = liteMealOpts(LITE.eat); return `<section class="panel"><h2>Your meals</h2>${mo.length?`<div class="stack" style="gap:4px">${mo.map(([id,n])=>`<button class="lpick ${LITE.meal===id?"on":""}" data-litemeal="${esc(id)}">${esc(n)}</button>`).join("")}</div>`:`<small class="muted">None yet for this meal. Pick foods below and tick "Save this as a meal".</small>`}</section>`; })()}
       <section class="panel"><h2>From your pantry</h2>
         <input type="search" id="lite-q" style="width:100%;padding:10px;font-size:16px;border-radius:10px;border:1px solid var(--line,#ccc)" placeholder="Find a food…" aria-label="Find a food">
-        <div class="stack" style="gap:4px" id="lite-plist">${plist.map(p=>`<button class="lpick ${picked[p.id]?"on":""}" data-litepick="${esc(p.id)}" data-n="${esc(p.n.toLowerCase())}">${esc(p.n)}${p.mine?` <small class="muted">yours</small>`:p.have?"":` <small class="muted">not in pantry</small>`}${picked[p.id]?` <b>× ${esc(fmtQ(picked[p.id]))}</b>`:""}</button>`).join("")}</div>
+        <div class="stack" style="gap:4px" id="lite-plist">${plist.map(p=>`<button class="lpick ${picked[p.id]?"on":""}" data-litepick="${esc(p.id)}" data-n="${esc(p.n.toLowerCase())}">${esc(p.n)}${p.planned?` <small class="muted">planned</small>`:""}${p.mine?` <small class="muted">yours</small>`:p.have?"":` <small class="muted">not in pantry</small>`}${picked[p.id]?` <b>× ${esc(fmtQ(picked[p.id]))}</b>`:""}</button>`).join("")}</div>
       </section></div>`;
     return;
   }
@@ -1890,7 +2011,8 @@ function renderLite(){
     ${liteFeelHtml(key)}
     ${prnHtml(key, lg)}
     ${ateListHtml(key, true)}
-    ${rtAny.length?`<section class="panel"><h2>Today, whenever it happens</h2>${rtAny.map(x=>liteRow(x,key,true)).join("")}</section>`:""}
+    ${eatCheckHtml(key)}
+    ${rtAny.length?`<details class="panel" data-litefold="any" ${LITE_FOLDS.has("any")?"open":""}><summary><b>Today, whenever it happens</b> <small class="muted">${rtAny.length} left</small></summary>${rtAny.map(x=>liteRow(x,key,true)).join("")}</details>`:""}
     ${unset.length?`<details class="panel"><summary><b>Any time today (${unset.length})</b></summary>${unset.map(x=>liteRow(x,key,true)).join("")}</details>`:""}
     ${liteRestHtml(key)}
     ${liteSetWhenHtml()}
@@ -2444,6 +2566,81 @@ function noteSubjects(){
   for(const dow of [0,1,2,3,4,5,6]) for(const k of ["b","l","s","d","e"]){ const r = recipe(((S.week[dow]||{}).ids||{})[k]); if(r && !seen.has(r.n)){ seen.add(r.n); out.push(r.n); } }
   return out;
 }
+let NOTES_OPEN = false;
+document.addEventListener("toggle", e=>{ const d = e.target; if(d && d.dataset && d.dataset.notesfold) NOTES_OPEN = d.open; }, true);
+/* After a visit: one page to write down what changed at an appointment, no AI needed.
+   Saves the visit (so Since my last visit starts over), answers on the doctor list, supplement and medicine changes, new items, to-dos and the next visit. */
+let AV_NEW = 1;
+function avNewRow(n){ return `<div class="stack" data-avnew="${n}" style="gap:6px;border-top:1px solid var(--line,#ddd);padding-top:8px">
+      <div class="grid2"><label>Name<input type="text" data-avn="name" placeholder="e.g. a new prescription"></label><label>Dose<input type="text" data-avn="dose" placeholder="e.g. 1 tablet"></label></div>
+      <label>How and when<input type="text" data-avn="how" placeholder="e.g. Mon, Wed, Fri on an empty stomach"></label>
+      <div class="chips" style="gap:4px 14px"><label class="inline"><input type="radio" name="avstart${n}" value="now" checked> Start now</label><label class="inline"><input type="radio" name="avstart${n}" value="later"> Start later</label>
+        <label class="inline"><input type="checkbox" data-avn="med"> It's a medicine</label></div>
+      <label>Notes<input type="text" data-avn="notes" placeholder="e.g. start after the first one sits well"></label></div>`; }
+function renderAfterVisit(){
+  const today = ymd(new Date());
+  const qs = (S.doctor||[]).filter(q=>q.status!=="answered");
+  const items = [...(S.supplements||[])].sort((a,b)=>(b.active?2:b.pending?1:0)-(a.active?2:a.pending?1:0));
+  const row = (s)=>`<details class="foldbox" data-avitem="${esc(s.id)}"><summary><b>${esc(s.name)}</b> <small class="muted">${esc(s.dose||"")}${s.pending?" · waiting on provider":s.active?"":" · not taking now"}</small></summary>
+    <div class="stack" style="gap:6px;margin-top:6px">
+      <label>Dose<input type="text" data-avf="dose" value="${esc(s.dose||"")}"></label>
+      <label>How to take it<input type="text" data-avf="how" value="${esc(s.how||"")}"></label>
+      <div class="chips" style="gap:4px 14px">
+        <label class="inline"><input type="checkbox" data-avf="active" ${s.active?"checked":""}> Taking it now</label>
+        <label class="inline"><input type="checkbox" data-avf="pending" ${s.pending?"checked":""}> Waiting on my provider</label></div>
+      <label>What they said (added to its notes)<input type="text" data-avf="note" placeholder="e.g. lower to 1 a day, take with food"></label></div></details>`;
+  view.innerHTML = `<div class="stack" id="avForm"><section class="panel"><h2>After a visit</h2>
+    <p class="muted" style="margin:0">Write down what changed while it's fresh. Fill in only what applies, then tap Save at the bottom. Nothing leaves your device.</p>
+    <div class="grid2"><label>Visit date<input type="date" id="av-date" value="${today}"></label><label>With<input type="text" id="av-who" placeholder="e.g. my doctor"></label></div>
+    <label>What it was about<textarea id="av-sum" placeholder="A few words, for your own records"></textarea></label></section>
+  <section class="panel"><h2>Answers to my questions</h2>${qs.length?qs.map(q=>`<div class="stack" data-avq="${esc(q.id)}" style="gap:4px;border-top:1px solid var(--line,#ddd);padding-top:8px"><b>${esc(q.text)}</b>
+      <textarea data-avqa placeholder="Their answer">${esc(q.answer||"")}</textarea>
+      <label class="inline"><input type="checkbox" data-avqdone> Answered, take it off the open list</label></div>`).join(""):`<p class="muted" style="margin:0">No open questions.</p>`}</section>
+  <section class="panel"><h2>Supplements and medicines</h2><small class="muted">Tap one to change it. Untick Taking it now to stop one.</small>
+    ${items.map(row).join("")||`<p class="muted" style="margin:0">None yet.</p>`}
+    <h3 style="margin-bottom:0">Something new</h3><div id="av-news">${Array.from({length:AV_NEW},(_,i)=>avNewRow(i)).join("")}</div>
+    <div><button class="linkbtn" data-av="more">Add another</button></div></section>
+  <section class="panel"><h2>To do</h2><label>One per line<textarea id="av-todo" placeholder="e.g. Get fasting labs&#10;Ask primary care for an MRI"></textarea></label>
+    <div class="grid2"><label>Next visit<input type="date" id="av-next"></label><label>Time<input type="time" id="av-nexttime"></label></div></section>
+  <section class="panel"><h2>New questions for next time</h2><label>One per line<textarea id="av-newq"></textarea></label></section>
+  <div><button class="btn" data-av="save">Save</button> <button class="linkbtn" data-goto="more">Cancel</button></div></div>`;
+}
+function afterVisitSave(){
+  const v = id=>((document.getElementById(id)||{}).value||"").trim(), date = v("av-date")||ymd(new Date()), who = v("av-who"), tag = (who||"Provider")+" ("+date.slice(5).replace("-","/")+")";
+  const changes = [];
+  for(const el of document.querySelectorAll("[data-avq]")){ const q = (S.doctor||[]).find(x=>x.id===el.dataset.avq); if(!q) continue;
+    const a = el.querySelector("[data-avqa]").value.trim(), done = el.querySelector("[data-avqdone]").checked;
+    if(a && a!==(q.answer||"")) q.answer = a;
+    if(done) q.status = "answered"; }
+  for(const el of document.querySelectorAll("[data-avitem]")){ const s = S.supplements.find(x=>x.id===el.dataset.avitem); if(!s) continue;
+    const f = k=>el.querySelector(`[data-avf="${k}"]`), dose = f("dose").value.trim(), how = f("how").value.trim(), act = f("active").checked, pend = f("pending").checked, note = f("note").value.trim();
+    const ch = [];
+    if(dose!==(s.dose||"")){ ch.push("dose "+(dose||"(none)")); s.dose = dose; }
+    if(how!==(s.how||"")){ s.how = how; ch.push("how: "+how); }
+    if(act!==!!s.active){ s.active = act; ch.push(act?"started":"stopped"); }
+    if(pend!==!!s.pending) s.pending = pend;
+    if(note){ s.notes = ((s.notes||"")+" "+tag+": "+note).trim(); ch.push(note); }
+    if(ch.length) changes.push(s.name+": "+ch.join(", ")); }
+  for(const el of document.querySelectorAll("[data-avnew]")){ const g = k=>el.querySelector(`[data-avn="${k}"]`), name = g("name").value.trim(); if(!name) continue;
+    const later = (el.querySelector('input[type="radio"]:checked')||{}).value==="later";
+    S.supplements.push({id:"s"+Date.now()+Math.random().toString(36).slice(2,5), name, dose:g("dose").value.trim(), times:"", how:g("how").value.trim(), binder:false, active:!later, pending:false, med:g("med").checked, where:"home",
+      notes:[tag+": "+(later?"start later.":"new."), g("notes").value.trim()].join(" ").trim()});
+    changes.push(name+(later?": new, starts later":": new")); }
+  const todos = v("av-todo").split(/\n+/).map(x=>x.trim()).filter(Boolean), nx = v("av-next"), nt = v("av-nexttime");
+  if(nx) todos.push("Next visit"+(who?" with "+who:"")+": "+new Date(nx+"T12:00").toLocaleDateString(undefined,{weekday:"long",month:"long",day:"numeric"})+(nt?" at "+niceTime(nt):""));
+  for(const t of todos) (S.todo=S.todo||[]).push({id:"td"+Date.now()+Math.random().toString(36).slice(2,5), text:t});
+  for(const t of v("av-newq").split(/\n+/).map(x=>x.trim()).filter(Boolean)) (S.doctor=S.doctor||[]).push({id:"q"+Date.now()+Math.random().toString(36).slice(2,5), text:t, status:"ask", answer:"", added:ymd(new Date())});
+  (S.visits=S.visits||[]).push({id:"v"+Date.now(), date, who, summary:v("av-sum"), changes:changes.join(". ")});
+  delete S.sinceFrom; AV_NEW = 1;
+  save(); TAB = "more"; render(); window.scrollTo(0,0);
+  toast("Visit saved"+(changes.length?" with "+changes.length+" change"+(changes.length>1?"s":""):"")+". Since my last visit starts over.");
+}
+document.addEventListener("click", e=>{ const t = e.target.closest && e.target.closest("[data-av]"); if(!t || !document.getElementById("avForm")) return;
+  e.preventDefault(); e.stopPropagation();
+  if(t.dataset.av==="more"){ document.getElementById("av-news").insertAdjacentHTML("beforeend", avNewRow(AV_NEW++)); return; }
+  if(t.dataset.av==="save") afterVisitSave();
+}, true);
+
 function renderNotes(){
   const subj = noteSubjects();
   const notes = [...(S.notes||[])].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
@@ -2460,13 +2657,13 @@ function renderNotes(){
     <label>Note<textarea id="n-text" placeholder="e.g. 15 min sauna, foggy for an hour after, slept well"></textarea></label>
     <div class="chips" style="gap:8px"><button class="btn" id="noteAdd">Save note</button><button class="btn ghost" id="noteAddDoc">Save and add to doctor list</button></div>
   </section>
-  <section class="panel"><h2>Your notes</h2>
+  <details class="panel" data-notesfold="1" ${NOTES_OPEN?"open":""}><summary><b>Your notes</b> <small class="muted">${notes.length}</small></summary>
     ${notes.length? `<ol class="day">${notes.map(n=>`<li><span class="t">${esc(n.date.slice(5).replace("-","/"))}<br><small>${n.time?niceTime(n.time):""}</small></span><span></span>
       <div class="item"><div class="title">${esc(n.about||"Note")} ${n.feel?`<span class="chip ${n.feel==="Worse"?"pending":n.feel==="Better"?"":"dusk"}">${esc(n.feel)}</span>`:""}</div>
       <div class="detail">${esc(n.text)}</div>
       <div class="chips" style="gap:6px;margin-top:4px"><button class="btn ghost" data-note2doc="${esc(n.id)}">Ask my doctor about this</button><button class="btn ghost" data-notedel="${esc(n.id)}">Delete</button></div></div></li>`).join("")}</ol>`
       : `<p class="muted" style="margin:0">No notes yet. Your first one shows up here.</p>`}
-  </section>
+  </details>
   <section class="panel" id="doctorList"><h2>For my doctor</h2>
     <p class="muted noprint" style="margin:0">Questions and things to tell your doctor. Mark each one as you go, and copy the list before an appointment.</p>
     <div class="noprint"><label>New question or note<textarea id="d-text" placeholder="e.g. Can I take my vitamin D with dinner?"></textarea></label></div>
@@ -2661,8 +2858,8 @@ function mountHousehold(){
 
 /* The bottom bar links here with #today or #more, so a home-screen app (no back button) can always get around. */
 /* Filled in at build time from changelog.json. APP_BUILD tells two builds of the same version apart. */
-const APP_VERSION = "0.31.0", APP_BUILD = "0.31.0-2026-12-02-72dd0f1f", CHANGES = [{"v": "0.31.0", "date": "2026-12-01", "items": ["Meal checker: about 165 everyday store foods to build a day from, screened against your rules. Winter squashes are one food; spaghetti squash is its own.", "Plan and shopping list: Fill from any meal, as well as from what's in your pantry.", "Pantry: add items from a store receipt (paste the text), with Undo that receipt.", "Recipes you add by hand: the how-to box takes several lines.", "Lite shows routine steps too, like a walk. Steps with no moment and no clock time show under Today, whenever it happens. Lite also has a folded Rest of today's routine for steps not on Lite.", "New Sunset moment on Lite, from your location or a guess from your time zone.", "Supplements & routine: each item has When, without a clock time (On waking, meals, Sunset, Bedtime), and Show on: Lite and Quick. New supplements no longer start as Waiting on provider.", "If the app opens on Quick or Lite, Today on the bottom bar goes there too.", "New under More: Since my last visit. How often you took each supplement and did each routine step, what you logged eating, changes and notes, from the day after your last visit. No labs. Print, save as PDF, download or copy.", "Pantry: items you added show just the name and a colored dot if there's a food warning. Tap the dot for the warning, or hide one that's wrong for that item. Tap edit for section, label details and remove.", "Food checks: \"gluten free\", \"dairy-free\", \"free of soy\", \"no added sugar\" and \"without eggs\" no longer flag the food that's left out. Baking soda, club soda and soda water don't count as soda.", "The app no longer reloads for an update while you're in the middle of something."]}, {"v": "0.30.0", "date": "2026-11-30", "items": ["New, optional and off until you turn it on: More, then Your own AI. The app still has no AI. If you already use Claude, ChatGPT or Gemini, it makes a summary of only the parts you tick (food rules, medicines, this week's meals, pantry, last 14 days, labs, notes) plus a question, ready to copy and paste. Buttons copy it and open each app.", "For people with a developer API key: Ask from inside the app sends that same text straight from your device to the company you pick and shows the answer. The key stays on this device and is never put in backups, copied settings or computer sync. Answers can be saved to Notes; they never change your settings.", "The setup guide has a Your own AI step (off by default).", "Supplements & routine: each item folds to one line (name, dose, times, how often); tap to open and edit.", "Lite: tap the time next to I'm up, Done eating or Going to bed to change it (for when you tapped late).", "Supplements & routine: Pending reads Waiting on provider, with a box on each item to clear it.", "Lite: a larger \u00d7 next to I'm up, Done eating and Going to bed undoes them."]}, {"v": "0.29.0", "date": "2026-11-28", "items": ["Meals from your pantry: Today and Tomorrow pick lunch and dinner from what you have and say what each still needs. Change one to see what each choice needs.", "One tap adds what's missing to your grocery list. Lite's Eating now shows the planned meal first.", "Pantry > Meals: Build a meal from what I have, using only foods that fit your rules.", "Each meal card says which food rule it trips and why.", "Low-mold is now two lists: Tier 1 (wider, closer to Break the Mold) and an optional, stricter Tier 2.", "Grocery mode: the top bar sits below the phone's clock and the page behind it doesn't scroll.", "\"Limit\" and \"Keep small\" are now called \"Keep occasional\".", "Build a day has about 165 more everyday US store foods (meats, fish and shellfish, dairy, beans, grains, squashes, greens, fruit, dried fruit, nuts, oils, sweeteners). Each one is checked against your own food rules and packs, so nothing is marked off unless your rules say so.", "Fixed: a new version arriving while you were logging a meal or typing reloaded the app and lost your place. It now waits until the app goes to the background.", "Pantry > Plan: Fill from any meal plans your days from every meal that fits your rules, not just what you have, and the shopping list shows what to buy.", "Pantry: Add from a receipt. Copy the receipt's text from a photo (iPhone Live Text or Google Lens) and paste it. It ticks the items it recognizes, understands common receipt short forms, and you confirm before anything is added. An Undo button takes a receipt back off right after you add it.", "Fixed: How to make it, when you add a meal by hand, is a multi-line box, and steps keep their line breaks on the meal card."]}, {"v": "0.28.2", "date": "2026-11-28", "items": ["Lite: water looks and works like Today and Quick, and the check-in sits right under it.", "Lite: slimmer water box with smaller buttons.", "The backup reminder now shows on Lite and Today too, not just Quick."]}, {"v": "0.28.1", "date": "2026-11-28", "items": ["Quick no longer shows the home-screen data warning. It's still under More, Phone settings, and the backup reminder still appears when a backup is due."]}, {"v": "0.28.0", "date": "2026-11-28", "items": ["The evening check-in (how you felt today) is now on Quick and Lite too.", "Lite: removed the Pantry button at the bottom, since Pantry is on the bottom bar."]}, {"v": "0.27.1", "date": "2026-11-28", "items": ["Set when you take each one: each supplement is its own folded row showing what it's set to."]}, {"v": "0.27.0", "date": "2026-11-28", "items": ["\"Set when you take each one\" is now the same folded panel on Today, Quick and Lite. To remove a supplement or change everything about it, the panel links to More, then Supplements & routine."]}, {"v": "0.26.1", "date": "2026-11-28", "items": ["Lite: \"Add a supplement or powder\" can mark it Only as needed, with a most-per-day limit."]}, {"v": "0.26.0", "date": "2026-11-28", "items": ["New Lite tab: big buttons for I'm up, Eating now, Done eating for today and Going to bed. Each supplement can be set for a moment (on waking, with a meal, at bedtime), a time after it (30 min to 3 h), or 30 min or 1 h before a meal or bedtime, counted from your planned meal times.", "Log what you ate from Lite, Today or Quick: pick a meal, or pantry foods with amounts (\u00bc, \u00bd and up), set the time, and save it as one of your meals to pick next time. Edit or remove what you logged.", "Ticks stay in step: supplements, meals and Kitchen closes ticked in one view show in the others.", "Alerts while the app is open: a banner and chime when something comes due, plus a notification if you allow them. Settings are on Lite.", "Start page: open the app on Quick or Lite (one or the other), set on those pages or in Phone settings.", "iPhone time pickers now save when you tap Done instead of closing after the first turn."]}, {"v": "0.25.0", "date": "2026-11-25", "items": ["Setup guide: the first page shows how long it takes (about 10 minutes). The Reminders step now also sets times for water, the evening treat, moving frozen meals to the fridge, and cook day, and explains the minutes-before alerts."]}, {"v": "0.24.0", "date": "2026-11-25", "items": ["Setup guide: new \"Your routine\" step. Tick common steps like walking, breath work, dry brushing, a sinus rinse or a sauna, or add your own. Each one gets how often (every day, some days or every other day), at home or in town, and times a day. A clock time is optional.", "Setup guide: medicines and supplements now ask how often, times a day, and \"only as needed\" with a most-per-day limit.", "Setup guide also covers: diagnoses like fatty liver plus your own, an evening check-in, walks after meals, a water goal, your frost months for \"local now\" in the pantry, and opening the app on Quick."]}, {"v": "0.23.0", "date": "2026-11-24", "items": ["My diagnoses lists every condition, including blood sugar, mold, celiac and HSV, as single lines you tap to open. Ticking one there turns its starter list on or off."]}, {"v": "0.22.0", "date": "2026-11-24", "items": ["My diagnoses: add your own diagnosis with its name, foods to avoid or limit, and questions for your doctor."]}, {"v": "0.21.0", "date": "2026-11-24", "items": ["New: My diagnoses, under More. Add or remove a diagnosis any time, not just in setup. Fatty liver (MASLD) is new: a draft food list (alcohol, sugary drinks, juice, added sugar, refined starches, fried and processed meat), each food can be turned off, plus questions for your doctor. Sources: NIDDK, AASLD 2023, EASL-EASD-EASO 2024."]}, {"v": "0.20.1", "date": "2026-11-24", "items": ["Pantry: move an item you added to a different section with the menu next to it."]}, {"v": "0.20.0", "date": "2026-11-24", "items": ["Pantry: \"local now\" follows the season where you live. Set your last spring and first fall frost months (or no frost), and change when each item counts as local. Sources: NOAA Climate.gov and Penn State Extension."]}, {"v": "0.19.0", "date": "2026-11-24", "items": ["Warning boxes are now one line you can tap to open: the home-screen data warning and the spacing check."]}, {"v": "0.18.1", "date": "2026-11-24", "items": ["Removed the Not confirmed yet box and its labels from supplements and the checklist. Taking it now is what turns a supplement on or off."]}, {"v": "0.18.0", "date": "2026-11-24", "items": ["As needed supplements: tick As needed on a supplement and it leaves your checklist and reminders. Tap Took it on Today or Quick to log the time. You can set a most per day and get a warning when you reach it."]}, {"v": "0.17.3", "date": "2026-11-24", "items": ["Supplements and routine: one Every day box instead of ticking each day. Untick it to pick days."]}, {"v": "0.17.2", "date": "2026-11-24", "items": ["Supplements no longer ask Where. They go with you, so their reminders use the at-home lead times."]}, {"v": "0.17.1", "date": "2026-11-24", "items": ["Phone: updates now show up the next time you open the app, instead of getting stuck on the old version."]}, {"v": "0.17.0", "date": "2026-11-24", "items": ["Phone: new setting to always open the app on Quick, with its one-tap buttons. It's on the Quick tab and under Phone shortcuts. If you leave the app for 5 minutes or more, it goes back to Quick."]}, {"v": "0.16.0", "date": "2026-11-24", "items": ["Every other day: pick the first day you take it, instead of it always starting the day you turned it on.", "How many times a day: take something 2, 3 or 4 times a day without picking clock times. Leave Times blank and it shows up that many times on your list to tick off."]}, {"v": "0.15.1", "date": "2026-10-23", "items": ["Setup guide: a tip on the food list and lab steps for getting the text out of a PDF or photo with an AI chat app, with a ready-made request to copy."]}, {"v": "0.15.0", "date": "2026-10-23", "items": ["Setup guide: already have a list of foods you avoid? Pick a text file or paste it, check what the app found, and add it all at once. Lines like Avoid:, Limit: and OK: sort the foods under them.", "Setup guide: the Lab results step can also read a text file of results."]}, {"v": "0.14.0", "date": "2026-10-23", "items": ["Setup guide: a new Lab results step. Paste the text of a lab report and the app picks out each test, result, unit and range for you to check before saving."]}, {"v": "0.13.0", "date": "2026-10-23", "items": ["New setup guide: a brand-new copy of the app opens with a few quick questions about what you're managing, foods you avoid, medicines, your day, who you cook for, your kitchen, your pantry and reminders. Every step can be skipped.", "Run the setup guide again any time from More, or from Times & reminders. It shows what's already set, so you only change what you want.", "Today shows a Finish setting up card if you leave the guide part way.", "Allergy picks like milk or eggs now catch dishes made from them (cheese, omelets) in the checker and pantry, and leave things like coconut milk alone.", "My rules has a What I'm managing line, which also goes on your visit summary."]}, {"v": "0.12.0", "date": "2026-10-23", "items": ["Meals: 34 more starter recipes, with stand-ins (any one of chicken, tofu, beef or pork, for example), so more meals fit what you have.", "Pantry: things you type in now count for the meals that use them. Salmon counts as fish, kale as cooking greens, brown rice as a grain.", "Meals I can make now counts meals you can make without buying anything, including ones that need a batch cook first.", "A spice or oil you haven't ticked no longer stops a meal from counting as ready. You can turn this off in the pantry.", "Meals that don't fit your food rules move to their own group and stay out of Fill. If one stand-in breaks a rule, another is used."]}, {"v": "0.11.0", "date": "2026-10-23", "items": ["Pantry: an edit button on items you added, to fix the name or fill in what a label photo missed."]}, {"v": "0.10.2", "date": "2026-10-23", "items": ["With the computer app and a second window or phone open, a change no longer gets lost after it says Saved. Changes from both are kept."]}, {"v": "0.10.1", "date": "2026-10-22", "items": ["With the computer app, a change typed just before closing the window or switching away is no longer lost."]}, {"v": "0.10.0", "date": "2026-10-22", "items": ["Backups: new Combine with a backup file, to bring a phone and a computer copy together without losing either.", "With the computer app, an old open window can no longer save over newer changes from another window or phone.", "Clearer warning: on an iPhone, removing the home-screen icon erases its data, so save a backup first."]}, {"v": "0.9.0", "date": "2026-10-22", "items": ["Labs: paste a whole lab report (or copy it from a photo or PDF with Live Text) and save many results at once.", "Pantry: items you add go into the right section (or pick one), and any item can be removed from your list.", "Grocery mode opens reliably from More and the bottom bar.", "Fiber: set the ramp start date on My rules; with no ramp, Today shows your fiber goal."]}, {"v": "0.8.0", "date": "2026-10-22", "items": ["Fix a meal: type a meal's ingredients and the meal checker suggests swaps, trims and adds that follow your lists and limits."]}, {"v": "0.7.0", "date": "2026-10-22", "items": ["A gentle check-in when a supplement or routine step hasn't been ticked off in a while: keep it, change how often, or pause it.", "Version number and this What's new list."]}, {"v": "0.6.0", "date": "2026-10-21", "items": ["Bottom bar on every page, so a home-screen app can always get around.", "Quick view and phone tap shortcuts.", "Installed copies now pick up new versions."]}, {"v": "0.5.0", "date": "2026-10-21", "items": ["Tap to add water (sizes you choose) and a simpler home page.", "Evening check-in: how did I feel today?", "Look back over 7 to 30 days, and a For my visit summary; both print and download.", "Grocery mode for the store.", "Automatic daily backups."]}, {"v": "0.4.0", "date": "2026-10-21", "items": ["Food breaks: take a break from a food until a date, with a low-arginine list for cold sores and HSV, common food groups, or any food you type. Planned meals can be swapped and come back after."]}, {"v": "0.3.0", "date": "2026-10-21", "items": ["Daily rhythm settings: wake and bed times, fasting window, walks after meals, food order, water goal by weight."]}, {"v": "0.2.0", "date": "2026-10-21", "items": ["Sources page; every food rule shows where it comes from."]}, {"v": "0.1.0", "date": "2026-10-21", "items": ["Daily checklist, pantry planner and meal checker that work offline. Starter food lists (drafts)."]}];
-const TAB_IDS = ["today","quick","phone","tomorrow","more","supps","week","notes","labs","lookback","visit","since","rules","settings","household","setup","ai"];
+const APP_VERSION = "0.32.0", APP_BUILD = "0.32.0-2026-12-03-31f9c10e", CHANGES = [{"v": "0.32.0", "date": "2026-12-02", "items": ["Pantry: Walk through my cupboards. One shelf at a time, tap what you see, no labels needed. Things that don't fit your food rules are tucked away.", "Lite: How today is going compares what you logged eating with goals for vegetables, protein at meals and fiber foods (goals are yours to change), and offers foods from your pantry that fit your rules to add later today or tomorrow.", "New under More: After a visit. One page to write down answers to your questions, supplement and medicine changes, new ones (start now or later), to-dos and your next visit, without any AI. Saving it starts Since my last visit over.", "Lite: Eaten today, Today, whenever it happens, and As needed fold to one line. Rest of today's routine hides steps once they're ticked.", "Notes: Your notes folds to one line.", "Pantry label form: only the name is needed; numbers it couldn't find are marked fine to skip."]}, {"v": "0.31.0", "date": "2026-12-01", "items": ["Meal checker: about 165 everyday store foods to build a day from, screened against your rules. Winter squashes are one food; spaghetti squash is its own.", "Plan and shopping list: Fill from any meal, as well as from what's in your pantry.", "Pantry: add items from a store receipt (paste the text), with Undo that receipt.", "Recipes you add by hand: the how-to box takes several lines.", "Lite shows routine steps too, like a walk. Steps with no moment and no clock time show under Today, whenever it happens. Lite also has a folded Rest of today's routine for steps not on Lite.", "New Sunset moment on Lite, from your location or a guess from your time zone.", "Supplements & routine: each item has When, without a clock time (On waking, meals, Sunset, Bedtime), and Show on: Lite and Quick. New supplements no longer start as Waiting on provider.", "If the app opens on Quick or Lite, Today on the bottom bar goes there too.", "New under More: Since my last visit. How often you took each supplement and did each routine step, what you logged eating, changes and notes, from the day after your last visit. No labs. Print, save as PDF, download or copy.", "Pantry: items you added show just the name and a colored dot if there's a food warning. Tap the dot for the warning, or hide one that's wrong for that item. Tap edit for section, label details and remove.", "Food checks: \"gluten free\", \"dairy-free\", \"free of soy\", \"no added sugar\" and \"without eggs\" no longer flag the food that's left out. Baking soda, club soda and soda water don't count as soda.", "The app no longer reloads for an update while you're in the middle of something."]}, {"v": "0.30.0", "date": "2026-11-30", "items": ["New, optional and off until you turn it on: More, then Your own AI. The app still has no AI. If you already use Claude, ChatGPT or Gemini, it makes a summary of only the parts you tick (food rules, medicines, this week's meals, pantry, last 14 days, labs, notes) plus a question, ready to copy and paste. Buttons copy it and open each app.", "For people with a developer API key: Ask from inside the app sends that same text straight from your device to the company you pick and shows the answer. The key stays on this device and is never put in backups, copied settings or computer sync. Answers can be saved to Notes; they never change your settings.", "The setup guide has a Your own AI step (off by default).", "Supplements & routine: each item folds to one line (name, dose, times, how often); tap to open and edit.", "Lite: tap the time next to I'm up, Done eating or Going to bed to change it (for when you tapped late).", "Supplements & routine: Pending reads Waiting on provider, with a box on each item to clear it.", "Lite: a larger \u00d7 next to I'm up, Done eating and Going to bed undoes them."]}, {"v": "0.29.0", "date": "2026-11-28", "items": ["Meals from your pantry: Today and Tomorrow pick lunch and dinner from what you have and say what each still needs. Change one to see what each choice needs.", "One tap adds what's missing to your grocery list. Lite's Eating now shows the planned meal first.", "Pantry > Meals: Build a meal from what I have, using only foods that fit your rules.", "Each meal card says which food rule it trips and why.", "Low-mold is now two lists: Tier 1 (wider, closer to Break the Mold) and an optional, stricter Tier 2.", "Grocery mode: the top bar sits below the phone's clock and the page behind it doesn't scroll.", "\"Limit\" and \"Keep small\" are now called \"Keep occasional\".", "Build a day has about 165 more everyday US store foods (meats, fish and shellfish, dairy, beans, grains, squashes, greens, fruit, dried fruit, nuts, oils, sweeteners). Each one is checked against your own food rules and packs, so nothing is marked off unless your rules say so.", "Fixed: a new version arriving while you were logging a meal or typing reloaded the app and lost your place. It now waits until the app goes to the background.", "Pantry > Plan: Fill from any meal plans your days from every meal that fits your rules, not just what you have, and the shopping list shows what to buy.", "Pantry: Add from a receipt. Copy the receipt's text from a photo (iPhone Live Text or Google Lens) and paste it. It ticks the items it recognizes, understands common receipt short forms, and you confirm before anything is added. An Undo button takes a receipt back off right after you add it.", "Fixed: How to make it, when you add a meal by hand, is a multi-line box, and steps keep their line breaks on the meal card."]}, {"v": "0.28.2", "date": "2026-11-28", "items": ["Lite: water looks and works like Today and Quick, and the check-in sits right under it.", "Lite: slimmer water box with smaller buttons.", "The backup reminder now shows on Lite and Today too, not just Quick."]}, {"v": "0.28.1", "date": "2026-11-28", "items": ["Quick no longer shows the home-screen data warning. It's still under More, Phone settings, and the backup reminder still appears when a backup is due."]}, {"v": "0.28.0", "date": "2026-11-28", "items": ["The evening check-in (how you felt today) is now on Quick and Lite too.", "Lite: removed the Pantry button at the bottom, since Pantry is on the bottom bar."]}, {"v": "0.27.1", "date": "2026-11-28", "items": ["Set when you take each one: each supplement is its own folded row showing what it's set to."]}, {"v": "0.27.0", "date": "2026-11-28", "items": ["\"Set when you take each one\" is now the same folded panel on Today, Quick and Lite. To remove a supplement or change everything about it, the panel links to More, then Supplements & routine."]}, {"v": "0.26.1", "date": "2026-11-28", "items": ["Lite: \"Add a supplement or powder\" can mark it Only as needed, with a most-per-day limit."]}, {"v": "0.26.0", "date": "2026-11-28", "items": ["New Lite tab: big buttons for I'm up, Eating now, Done eating for today and Going to bed. Each supplement can be set for a moment (on waking, with a meal, at bedtime), a time after it (30 min to 3 h), or 30 min or 1 h before a meal or bedtime, counted from your planned meal times.", "Log what you ate from Lite, Today or Quick: pick a meal, or pantry foods with amounts (\u00bc, \u00bd and up), set the time, and save it as one of your meals to pick next time. Edit or remove what you logged.", "Ticks stay in step: supplements, meals and Kitchen closes ticked in one view show in the others.", "Alerts while the app is open: a banner and chime when something comes due, plus a notification if you allow them. Settings are on Lite.", "Start page: open the app on Quick or Lite (one or the other), set on those pages or in Phone settings.", "iPhone time pickers now save when you tap Done instead of closing after the first turn."]}, {"v": "0.25.0", "date": "2026-11-25", "items": ["Setup guide: the first page shows how long it takes (about 10 minutes). The Reminders step now also sets times for water, the evening treat, moving frozen meals to the fridge, and cook day, and explains the minutes-before alerts."]}, {"v": "0.24.0", "date": "2026-11-25", "items": ["Setup guide: new \"Your routine\" step. Tick common steps like walking, breath work, dry brushing, a sinus rinse or a sauna, or add your own. Each one gets how often (every day, some days or every other day), at home or in town, and times a day. A clock time is optional.", "Setup guide: medicines and supplements now ask how often, times a day, and \"only as needed\" with a most-per-day limit.", "Setup guide also covers: diagnoses like fatty liver plus your own, an evening check-in, walks after meals, a water goal, your frost months for \"local now\" in the pantry, and opening the app on Quick."]}, {"v": "0.23.0", "date": "2026-11-24", "items": ["My diagnoses lists every condition, including blood sugar, mold, celiac and HSV, as single lines you tap to open. Ticking one there turns its starter list on or off."]}, {"v": "0.22.0", "date": "2026-11-24", "items": ["My diagnoses: add your own diagnosis with its name, foods to avoid or limit, and questions for your doctor."]}, {"v": "0.21.0", "date": "2026-11-24", "items": ["New: My diagnoses, under More. Add or remove a diagnosis any time, not just in setup. Fatty liver (MASLD) is new: a draft food list (alcohol, sugary drinks, juice, added sugar, refined starches, fried and processed meat), each food can be turned off, plus questions for your doctor. Sources: NIDDK, AASLD 2023, EASL-EASD-EASO 2024."]}, {"v": "0.20.1", "date": "2026-11-24", "items": ["Pantry: move an item you added to a different section with the menu next to it."]}, {"v": "0.20.0", "date": "2026-11-24", "items": ["Pantry: \"local now\" follows the season where you live. Set your last spring and first fall frost months (or no frost), and change when each item counts as local. Sources: NOAA Climate.gov and Penn State Extension."]}, {"v": "0.19.0", "date": "2026-11-24", "items": ["Warning boxes are now one line you can tap to open: the home-screen data warning and the spacing check."]}, {"v": "0.18.1", "date": "2026-11-24", "items": ["Removed the Not confirmed yet box and its labels from supplements and the checklist. Taking it now is what turns a supplement on or off."]}, {"v": "0.18.0", "date": "2026-11-24", "items": ["As needed supplements: tick As needed on a supplement and it leaves your checklist and reminders. Tap Took it on Today or Quick to log the time. You can set a most per day and get a warning when you reach it."]}, {"v": "0.17.3", "date": "2026-11-24", "items": ["Supplements and routine: one Every day box instead of ticking each day. Untick it to pick days."]}, {"v": "0.17.2", "date": "2026-11-24", "items": ["Supplements no longer ask Where. They go with you, so their reminders use the at-home lead times."]}, {"v": "0.17.1", "date": "2026-11-24", "items": ["Phone: updates now show up the next time you open the app, instead of getting stuck on the old version."]}, {"v": "0.17.0", "date": "2026-11-24", "items": ["Phone: new setting to always open the app on Quick, with its one-tap buttons. It's on the Quick tab and under Phone shortcuts. If you leave the app for 5 minutes or more, it goes back to Quick."]}, {"v": "0.16.0", "date": "2026-11-24", "items": ["Every other day: pick the first day you take it, instead of it always starting the day you turned it on.", "How many times a day: take something 2, 3 or 4 times a day without picking clock times. Leave Times blank and it shows up that many times on your list to tick off."]}, {"v": "0.15.1", "date": "2026-10-23", "items": ["Setup guide: a tip on the food list and lab steps for getting the text out of a PDF or photo with an AI chat app, with a ready-made request to copy."]}, {"v": "0.15.0", "date": "2026-10-23", "items": ["Setup guide: already have a list of foods you avoid? Pick a text file or paste it, check what the app found, and add it all at once. Lines like Avoid:, Limit: and OK: sort the foods under them.", "Setup guide: the Lab results step can also read a text file of results."]}, {"v": "0.14.0", "date": "2026-10-23", "items": ["Setup guide: a new Lab results step. Paste the text of a lab report and the app picks out each test, result, unit and range for you to check before saving."]}, {"v": "0.13.0", "date": "2026-10-23", "items": ["New setup guide: a brand-new copy of the app opens with a few quick questions about what you're managing, foods you avoid, medicines, your day, who you cook for, your kitchen, your pantry and reminders. Every step can be skipped.", "Run the setup guide again any time from More, or from Times & reminders. It shows what's already set, so you only change what you want.", "Today shows a Finish setting up card if you leave the guide part way.", "Allergy picks like milk or eggs now catch dishes made from them (cheese, omelets) in the checker and pantry, and leave things like coconut milk alone.", "My rules has a What I'm managing line, which also goes on your visit summary."]}, {"v": "0.12.0", "date": "2026-10-23", "items": ["Meals: 34 more starter recipes, with stand-ins (any one of chicken, tofu, beef or pork, for example), so more meals fit what you have.", "Pantry: things you type in now count for the meals that use them. Salmon counts as fish, kale as cooking greens, brown rice as a grain.", "Meals I can make now counts meals you can make without buying anything, including ones that need a batch cook first.", "A spice or oil you haven't ticked no longer stops a meal from counting as ready. You can turn this off in the pantry.", "Meals that don't fit your food rules move to their own group and stay out of Fill. If one stand-in breaks a rule, another is used."]}, {"v": "0.11.0", "date": "2026-10-23", "items": ["Pantry: an edit button on items you added, to fix the name or fill in what a label photo missed."]}, {"v": "0.10.2", "date": "2026-10-23", "items": ["With the computer app and a second window or phone open, a change no longer gets lost after it says Saved. Changes from both are kept."]}, {"v": "0.10.1", "date": "2026-10-22", "items": ["With the computer app, a change typed just before closing the window or switching away is no longer lost."]}, {"v": "0.10.0", "date": "2026-10-22", "items": ["Backups: new Combine with a backup file, to bring a phone and a computer copy together without losing either.", "With the computer app, an old open window can no longer save over newer changes from another window or phone.", "Clearer warning: on an iPhone, removing the home-screen icon erases its data, so save a backup first."]}, {"v": "0.9.0", "date": "2026-10-22", "items": ["Labs: paste a whole lab report (or copy it from a photo or PDF with Live Text) and save many results at once.", "Pantry: items you add go into the right section (or pick one), and any item can be removed from your list.", "Grocery mode opens reliably from More and the bottom bar.", "Fiber: set the ramp start date on My rules; with no ramp, Today shows your fiber goal."]}, {"v": "0.8.0", "date": "2026-10-22", "items": ["Fix a meal: type a meal's ingredients and the meal checker suggests swaps, trims and adds that follow your lists and limits."]}, {"v": "0.7.0", "date": "2026-10-22", "items": ["A gentle check-in when a supplement or routine step hasn't been ticked off in a while: keep it, change how often, or pause it.", "Version number and this What's new list."]}, {"v": "0.6.0", "date": "2026-10-21", "items": ["Bottom bar on every page, so a home-screen app can always get around.", "Quick view and phone tap shortcuts.", "Installed copies now pick up new versions."]}, {"v": "0.5.0", "date": "2026-10-21", "items": ["Tap to add water (sizes you choose) and a simpler home page.", "Evening check-in: how did I feel today?", "Look back over 7 to 30 days, and a For my visit summary; both print and download.", "Grocery mode for the store.", "Automatic daily backups."]}, {"v": "0.4.0", "date": "2026-10-21", "items": ["Food breaks: take a break from a food until a date, with a low-arginine list for cold sores and HSV, common food groups, or any food you type. Planned meals can be swapped and come back after."]}, {"v": "0.3.0", "date": "2026-10-21", "items": ["Daily rhythm settings: wake and bed times, fasting window, walks after meals, food order, water goal by weight."]}, {"v": "0.2.0", "date": "2026-10-21", "items": ["Sources page; every food rule shows where it comes from."]}, {"v": "0.1.0", "date": "2026-10-21", "items": ["Daily checklist, pantry planner and meal checker that work offline. Starter food lists (drafts)."]}];
+const TAB_IDS = ["today","quick","phone","tomorrow","more","supps","week","notes","labs","lookback","visit","since","aftervisit","rules","settings","household","setup","ai"];
 /* A food card link opened while the app is already open. */
 window.addEventListener("hashchange", ()=>{ if(HHUI.takeHash()){ TAB = "household"; render(); window.scrollTo(0,0); } });
 /* "#start" is the bottom bar's Today: it goes to the page picked to open on (Quick or Lite), or Today. */
@@ -2688,6 +2885,7 @@ function render(){
   else if(TAB==="lookback") renderLookback();
   else if(TAB==="visit") renderVisit();
   else if(TAB==="since") renderSince();
+  else if(TAB==="aftervisit") renderAfterVisit();
   else if(TAB==="rules") renderRules();
   else if(TAB==="household") HHUI.render(view);
   else if(TAB==="setup") renderSetup();
@@ -2944,7 +3142,7 @@ function setupBody(id){
     <label>Or paste the report<textarea id="lp-text" placeholder="Vitamin D, 25-Hydroxy  28  ng/mL  30-100\nFerritin 45 ng/mL 15-150"></textarea></label>
     <div><button class="btn ghost" id="lpRead">Read the results</button></div>
     <div id="lp-out" class="stack"></div>
-    <small class="muted">The app picks out each test, result, unit and range for you to check before saving. Type single results, fix numbers, and log visits under More, then Labs &amp; visits.</small>`;
+    <small class="muted">The app picks out each test, result, unit and range for you to check before saving. Type single results and fix numbers under More, then Labs &amp; visits. After an appointment, More, then After a visit takes you through answers, medicine changes, to-dos and your next visit on one page.</small>`;
   }
   if(id==="day"){
     const T = S.times, Rh = S.rhythm, tf = (k,label)=>`<label>${label}<input type="time" id="su-t-${k}" data-t="${k}" value="${esc(parseTime(T[k])||"")}"></label>`;
@@ -3505,6 +3703,7 @@ document.addEventListener("focusout", e=>{
 }, true);
 view.addEventListener("change",e=>{
   const t = e.target;
+  if(t.dataset.eckgoal && eckChange(t)) return;
   if((TAB==="lite" || LITE.eat || t.dataset.litewhen || t.dataset.liteafter) && liteChange(t)) return;
   if(t.dataset.sincefrom!==undefined){ S.sinceFrom = t.value || ""; if(!S.sinceFrom) delete S.sinceFrom; save(); render(); return; }
   if(t.dataset.diag){ setDiag(t.dataset.diag, t.checked); render(); toast(t.checked?"Added. Its questions are in your doctor list.":"Removed"); return; }
@@ -3559,6 +3758,7 @@ view.addEventListener("change",e=>{
 });
 view.addEventListener("click",async e=>{
   const t = e.target;
+  { const b = t.closest && t.closest("[data-eckadd],[data-eckdone]"); if(b && eckClick(b)) return; }
   if((TAB==="lite" || LITE.eat || (t.dataset && (t.dataset.liteeat || t.dataset.liteaddsupp || t.dataset.liteedit!==undefined || t.dataset.liteatedel!==undefined))) && liteClick(t)) return;
   if(t.dataset.pfgrocery){ await pfToGrocery(); render(); toast("Added to your grocery list"); return; }
   if(t.dataset.diagadd){ const g = id=>((document.getElementById(id)||{}).value||"").trim(), name = g("dg-name");

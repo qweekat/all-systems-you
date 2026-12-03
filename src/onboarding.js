@@ -212,7 +212,7 @@ function setupBody(id){
     <label>Or paste the report<textarea id="lp-text" placeholder="Vitamin D, 25-Hydroxy  28  ng/mL  30-100\nFerritin 45 ng/mL 15-150"></textarea></label>
     <div><button class="btn ghost" id="lpRead">Read the results</button></div>
     <div id="lp-out" class="stack"></div>
-    <small class="muted">The app picks out each test, result, unit and range for you to check before saving. Type single results, fix numbers, and log visits under More, then Labs &amp; visits.</small>`;
+    <small class="muted">The app picks out each test, result, unit and range for you to check before saving. Type single results and fix numbers under More, then Labs &amp; visits. After an appointment, More, then After a visit takes you through answers, medicine changes, to-dos and your next visit on one page.</small>`;
   }
   if(id==="day"){
     const T = S.times, Rh = S.rhythm, tf = (k,label)=>`<label>${label}<input type="time" id="su-t-${k}" data-t="${k}" value="${esc(parseTime(T[k])||"")}"></label>`;

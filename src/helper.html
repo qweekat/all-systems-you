@@ -1014,12 +1014,13 @@ function eatingWindow(d){
 function prnHtml(key, lg){
   const list = S.supplements.filter(s=>s.active && s.asNeeded); if(!list.length) return "";
   const taken = lg.prn||[];
-  return `<section class="panel"><h2>As needed</h2><div class="stack" style="gap:10px">${list.map(s=>{
+  const n = taken.filter(x=>list.some(s=>s.id===x.id)).length;
+  return `<details class="panel" data-litefold="prn" ${typeof LITE_FOLDS!=="undefined"&&LITE_FOLDS.has("prn")?"open":""}><summary><b>As needed</b> <small class="muted">${n?"taken "+n+" today":"none today"}</small></summary><div class="stack" style="gap:10px;margin-top:8px">${list.map(s=>{
     const mine = taken.filter(x=>x.id===s.id), max = Number(s.maxPerDay)||0, full = max>0 && mine.length>=max;
     return `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><div><b>${esc(s.name)}</b>${s.dose?` <small class="muted">${esc(s.dose)}</small>`:""}<br>
       <small class="muted">${mine.length?"Taken "+mine.length+(max?" of "+max:"")+" today: "+mine.map(x=>niceTime(x.t)).join(", "):(max?"Up to "+max+" a day. Not taken today.":"Not taken today.")}</small>
       ${full?`<br><small style="color:var(--rust,#a4462e)"><b>That's your most for today.</b></small>`:""}</div>
-      <div class="chips" style="gap:8px"><button class="btn ${full?"ghost":""}" data-prn="${esc(s.id)}" data-day="${key}">${full?"Took another":"Took it"}</button>${mine.length?`<button class="linkbtn" data-prnundo="${esc(s.id)}" data-day="${key}">Undo</button>`:""}</div></div>`; }).join("")}</div></section>`;
+      <div class="chips" style="gap:8px"><button class="btn ${full?"ghost":""}" data-prn="${esc(s.id)}" data-day="${key}">${full?"Took another":"Took it"}</button>${mine.length?`<button class="linkbtn" data-prnundo="${esc(s.id)}" data-day="${key}">Undo</button>`:""}</div></div>`; }).join("")}</div></details>`;
 }
 function renderDay(offset){
   const d = addDays(new Date(), offset), key = ymd(d), lg = S.log[key]||{done:{},water:0};
@@ -1079,7 +1080,7 @@ function renderDay(offset){
 
 /* ---------- More: everything that isn't today, as big tiles ---------- */
 const MORE_TILES = [["diagnoses","My diagnoses","Add a diagnosis any time"],["supps","Supplements & routine","What you take and when"],["week","Meals & freezer","The week's meals"],["notes","Notes","Notes and questions"],["labs","Labs & visits","Results and visits"],
-  ["lookback","Look back","Last 7 to 30 days, printable"],["visit","For my visit","Summary to print or send"],["since","Since my last visit","What I actually did: supplements, routine, food"],["household","Household","People you share meals with, food cards"],["rules","My rules","Limits, food lists, food breaks"],["settings","Times & reminders","Times, water, rhythm, backups"]];
+  ["lookback","Look back","Last 7 to 30 days, printable"],["visit","For my visit","Summary to print or send"],["since","Since my last visit","What I actually did: supplements, routine, food"],["aftervisit","After a visit","Write down what changed: answers, meds, to-dos, next visit"],["household","Household","People you share meals with, food cards"],["rules","My rules","Limits, food lists, food breaks"],["settings","Times & reminders","Times, water, rhythm, backups"]];
 MORE_TILES.unshift(["setup","Setup guide","Answer a few questions to fit the app to you"]);
 MORE_TILES.push(["ai","Your own AI (optional)","Use Claude, ChatGPT or Gemini if you want. Off until you turn it on"]);
 const SOURCES_LINK = ' (see the <a href="sources.html">Sources page</a>)';
@@ -1625,6 +1626,9 @@ function noteSubjects(){
   for(const dow of [0,1,2,3,4,5,6]) for(const k of ["b","l","s","d","e"]){ const r = recipe(((S.week[dow]||{}).ids||{})[k]); if(r && !seen.has(r.n)){ seen.add(r.n); out.push(r.n); } }
   return out;
 }
+let NOTES_OPEN = false;
+document.addEventListener("toggle", e=>{ const d = e.target; if(d && d.dataset && d.dataset.notesfold) NOTES_OPEN = d.open; }, true);
+/*AFTERVISIT*/
 function renderNotes(){
   const subj = noteSubjects();
   const notes = [...(S.notes||[])].sort((a,b)=>(b.date+b.time).localeCompare(a.date+a.time));
@@ -1641,13 +1645,13 @@ function renderNotes(){
     <label>Note<textarea id="n-text" placeholder="e.g. 15 min sauna, foggy for an hour after, slept well"></textarea></label>
     <div class="chips" style="gap:8px"><button class="btn" id="noteAdd">Save note</button><button class="btn ghost" id="noteAddDoc">Save and add to doctor list</button></div>
   </section>
-  <section class="panel"><h2>Your notes</h2>
+  <details class="panel" data-notesfold="1" ${NOTES_OPEN?"open":""}><summary><b>Your notes</b> <small class="muted">${notes.length}</small></summary>
     ${notes.length? `<ol class="day">${notes.map(n=>`<li><span class="t">${esc(n.date.slice(5).replace("-","/"))}<br><small>${n.time?niceTime(n.time):""}</small></span><span></span>
       <div class="item"><div class="title">${esc(n.about||"Note")} ${n.feel?`<span class="chip ${n.feel==="Worse"?"pending":n.feel==="Better"?"":"dusk"}">${esc(n.feel)}</span>`:""}</div>
       <div class="detail">${esc(n.text)}</div>
       <div class="chips" style="gap:6px;margin-top:4px"><button class="btn ghost" data-note2doc="${esc(n.id)}">Ask my doctor about this</button><button class="btn ghost" data-notedel="${esc(n.id)}">Delete</button></div></div></li>`).join("")}</ol>`
       : `<p class="muted" style="margin:0">No notes yet. Your first one shows up here.</p>`}
-  </section>
+  </details>
   <section class="panel" id="doctorList"><h2>For my doctor</h2>
     <p class="muted noprint" style="margin:0">Questions and things to tell your doctor. Mark each one as you go, and copy the list before an appointment.</p>
     <div class="noprint"><label>New question or note<textarea id="d-text" placeholder="e.g. Can I take my vitamin D with dinner?"></textarea></label></div>
@@ -1843,7 +1847,7 @@ function mountHousehold(){
 /* The bottom bar links here with #today or #more, so a home-screen app (no back button) can always get around. */
 /* Filled in at build time from changelog.json. APP_BUILD tells two builds of the same version apart. */
 const APP_VERSION = /*APPVERSION*/"dev", APP_BUILD = /*APPBUILD*/"", CHANGES = /*CHANGES*/[];
-const TAB_IDS = ["today","tomorrow","more","supps","week","notes","labs","lookback","visit","since","rules","settings","household","setup","ai"];
+const TAB_IDS = ["today","tomorrow","more","supps","week","notes","labs","lookback","visit","since","aftervisit","rules","settings","household","setup","ai"];
 /* A food card link opened while the app is already open. */
 window.addEventListener("hashchange", ()=>{ if(HHUI.takeHash()){ TAB = "household"; render(); window.scrollTo(0,0); } });
 /* "#start" is the bottom bar's Today: it goes to the page picked to open on (Quick or Lite), or Today. */
@@ -1867,6 +1871,7 @@ function render(){
   else if(TAB==="lookback") renderLookback();
   else if(TAB==="visit") renderVisit();
   else if(TAB==="since") renderSince();
+  else if(TAB==="aftervisit") renderAfterVisit();
   else if(TAB==="rules") renderRules();
   else if(TAB==="household") HHUI.render(view);
   else if(TAB==="setup") renderSetup();
@@ -1929,6 +1934,7 @@ document.addEventListener("focusout", e=>{
 }, true);
 view.addEventListener("change",e=>{
   const t = e.target;
+  if(t.dataset.eckgoal && eckChange(t)) return;
   if((TAB==="lite" || LITE.eat || t.dataset.litewhen || t.dataset.liteafter) && liteChange(t)) return;
   if(t.dataset.sincefrom!==undefined){ S.sinceFrom = t.value || ""; if(!S.sinceFrom) delete S.sinceFrom; save(); render(); return; }
   if(t.dataset.diag){ setDiag(t.dataset.diag, t.checked); render(); toast(t.checked?"Added. Its questions are in your doctor list.":"Removed"); return; }
@@ -1983,6 +1989,7 @@ view.addEventListener("change",e=>{
 });
 view.addEventListener("click",async e=>{
   const t = e.target;
+  { const b = t.closest && t.closest("[data-eckadd],[data-eckdone]"); if(b && eckClick(b)) return; }
   if((TAB==="lite" || LITE.eat || (t.dataset && (t.dataset.liteeat || t.dataset.liteaddsupp || t.dataset.liteedit!==undefined || t.dataset.liteatedel!==undefined))) && liteClick(t)) return;
   if(t.dataset.pfgrocery){ await pfToGrocery(); render(); toast("Added to your grocery list"); return; }
   if(t.dataset.diagadd){ const g = id=>((document.getElementById(id)||{}).value||"").trim(), name = g("dg-name");

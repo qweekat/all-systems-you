@@ -105,6 +105,8 @@ def pantry_items(js):
 assert '/*LITE*/' in helper
 LITE = open(os.path.join(here, 'lite.js')).read()
 assert '/*LITEPANTRY*/[]' in LITE
+assert '/*AFTERVISIT*/' in helper
+helper = helper.replace('/*AFTERVISIT*/', open(os.path.join(here, 'aftervisit.js')).read())
 helper = helper.replace('/*LITE*/', LITE.replace('/*LITEPANTRY*/[]', json.dumps(pantry_items(tpl))))
 assert '/*ONBOARDING*/' in helper
 ONBOARD = open(os.path.join(here, 'onboarding.js')).read()

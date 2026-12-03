@@ -2,6 +2,18 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.32.0",
+   "date": "2026-12-02",
+   "items": [
+    "Pantry: Walk through my cupboards. One shelf at a time, tap what you see, no labels needed. Things that don't fit your food rules are tucked away.",
+    "Lite: How today is going compares what you logged eating with goals for vegetables, protein at meals and fiber foods (goals are yours to change), and offers foods from your pantry that fit your rules to add later today or tomorrow.",
+    "New under More: After a visit. One page to write down answers to your questions, supplement and medicine changes, new ones (start now or later), to-dos and your next visit, without any AI. Saving it starts Since my last visit over.",
+    "Lite: Eaten today, Today, whenever it happens, and As needed fold to one line. Rest of today's routine hides steps once they're ticked.",
+    "Notes: Your notes folds to one line.",
+    "Pantry label form: only the name is needed; numbers it couldn't find are marked fine to skip."
+   ]
+  },
+  {
    "v": "0.31.0",
    "date": "2026-12-01",
    "items": [
