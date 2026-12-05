@@ -1934,7 +1934,7 @@ document.addEventListener("focusout", e=>{
 }, true);
 view.addEventListener("change",e=>{
   const t = e.target;
-  if(t.dataset.eckgoal && eckChange(t)) return;
+  if((t.dataset.eckgoal || t.dataset.eckgrain) && eckChange(t)) return;
   if((TAB==="lite" || LITE.eat || t.dataset.litewhen || t.dataset.liteafter) && liteChange(t)) return;
   if(t.dataset.sincefrom!==undefined){ S.sinceFrom = t.value || ""; if(!S.sinceFrom) delete S.sinceFrom; save(); render(); return; }
   if(t.dataset.diag){ setDiag(t.dataset.diag, t.checked); render(); toast(t.checked?"Added. Its questions are in your doctor list.":"Removed"); return; }

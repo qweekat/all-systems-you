@@ -2,6 +2,21 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.32.1",
+   "date": "2026-12-03",
+   "items": [
+    "How today is going: broths, stocks, powders, seasonings and sauces don't count as protein or vegetables.",
+    "How today is going: a planned meal you log counts its vegetables, protein and fiber foods, not just its name.",
+    "Food checks: \"almond butter\" is no longer hidden when you mark \"butter\" as fine, and baking soda, baking powder, club soda, soda water and cream of tartar no longer trigger the sugary drinks warning.",
+    "How today is going: every food named in a typed meal now counts (broth and stock don't), foods you already ate aren't suggested again, beans and other fiber foods can be suggested at any meal, and sweet potato and yam count as vegetables.",
+    "How today is going: any food can be suggested for any meal. If you'd rather keep grains and oats for dinner, tick that under Change the goals or in setup. Setup's \"Your day\" step now also sets your vegetable, protein and fiber goals.",
+    "How today is going: fiber is counted in grams (USDA FoodData Central, or the label if a pantry item has one), and fiber suggestions show about how many grams. The fiber goal follows your fiber ramp unless you pick a number. Foods with label numbers count by them: 15 g of protein or more makes a protein meal. Both goals can be changed under Change the goals or in setup.",
+    "Shopping list and grocery mode: \"Can't get it\" swaps an item for a similar one that fits your rules in every planned meal (local-in-season picks first), or leaves it out. It lasts until the item is local again, or 30 days. \"Back on the list\" undoes it.",
+    "Lite: the time chips under Eating now show every meal and snack you logged, each at its own time. Eating after Kitchen closed opens the kitchen again.",
+    "How today is going: beans and lentils now count as protein for that meal, as well as fiber. Green beans still count as a vegetable."
+   ]
+  },
+  {
    "v": "0.32.0",
    "date": "2026-12-02",
    "items": [

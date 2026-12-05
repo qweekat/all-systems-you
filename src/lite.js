@@ -158,6 +158,13 @@ function liteMarkFull(key, sid){
   const it = [...timed, ...untimed].find(i=>(i.id===pre+sid || i.id.startsWith(pre+sid+":")) && !lg.done[i.id]);
   if(it) lg.done[it.id] = true;
 }
+/* A meal's moment (what "with lunch" reminders go by) is the first time you logged that meal. */
+function liteEvSync(lg){
+  if(!lg || !(lg.ate||[]).length) return;
+  const ev = lg.ev = lg.ev||{}, first = {};
+  for(const a of lg.ate) if(a.t && (!first[a.m] || a.t < first[a.m])) first[a.m] = a.t;
+  for(const m in first) ev[m] = first[m];
+}
 function liteKitchen(key, on){
   const lg = dayLog(key), {timed, untimed} = itemsFor(parseYmd(key));
   for(const i of [...timed, ...untimed]) if(i.id==="fastclose" || i.id.startsWith("rt:fast")){ if(on) lg.done[i.id] = true; else delete lg.done[i.id]; }
@@ -194,39 +201,112 @@ function liteSetWhenHtml(){
    Counts servings from the eaten log (lg.ate): vegetables, protein at each main meal, and fiber foods
    (beans, whole grains, seeds, berries). Goals are yours to change. Suggestions come only from foods
    ticked in your pantry that fit your food rules (the Pantry page writes the ones that don't).
-   Heavier carbs (beans, grains) are suggested for dinner, never breakfast. */
+   Grains (quinoa, buckwheat) are suggested for dinner; anything else can go with any meal. */
 const ECK_GROUP = {
   veg: "chard spinach zucchini cucumber snappeas asparagus artichoke leeks beets butternut acorn piepumpkin pumpkincan mesclun edamame m_roastveg",
-  prot: "chicken bison lamb sablefish trout salmoncan sardines steak beefcheek soupbones m_shredded m_bison m_patties m_meatballs m_barbacoa m_chickenstew m_lambstew peaprotein edamame eggs",
+  prot: "chicken bison lamb sablefish trout salmoncan sardines steak beefcheek soupbones m_shredded m_bison m_patties m_meatballs m_barbacoa m_chickenstew m_lambstew peaprotein edamame eggs driedbeans blackbeans chickpeas m_beans",
+  /* Beans and lentils count as protein too (about 7 g per ½ cup), as well as fiber. */
   fib: "driedbeans blackbeans chickpeas m_beans quinoa m_quinoa buckwheat m_buckwheat chia m_chiajam psyllium flax pacha sesame sunflower pepitas walnuts raspberries kiwi m_lambstew"
 };
 /* Mixed dishes count toward more than one group. */
 const ECK_ALSO = { m_chickenstew: ["veg"], m_lambstew: ["veg"], m_bison: ["veg"] };
 const ECK_WORDS = {
-  prot: /\b(chicken|beef|bison|lamb|pork|turkey|fish|salmon|trout|cod|halibut|sardines?|tuna|eggs?|elk|venison|steak|meat|meatballs?|patt(?:y|ies)|shrimp|scallops?|protein)\b/i,
-  veg: /\b(salad|greens|kale|chard|spinach|zucchini|squash|cucumbers?|broccoli|cauliflower|cabbage|bok choy|asparagus|lettuce|arugula|celery|veg(?:gie|etable)?s?|leeks?|beets?|mushrooms?|okra|brussels|green beans|snap peas|radish(?:es)?|fennel|artichokes?|collards?)\b/i,
-  fib: /\b(beans?|chickpeas?|garbanzos?|chia|flax(?:seed)?|psyllium|quinoa|buckwheat|seeds?|berr(?:y|ies)|kiwi|pacha)\b/i
+  prot: /\b(chicken|beef|bison|lamb|pork|turkey|fish|salmon|trout|cod|halibut|sardines?|tuna|eggs?|elk|venison|steak|meat|meatballs?|patt(?:y|ies)|shrimp|scallops?|protein|lentils?|chickpeas?|garbanzos?|tofu|tempeh)\b|(?<!green |snap |string )\bbeans?\b/i,
+  veg: /\b(salad|greens|kale|chard|spinach|zucchini|squash|cucumbers?|broccoli|cauliflower|cabbage|bok choy|asparagus|lettuce|arugula|celery|veg(?:gie|etable)?s?|sweet potato(?:es)?|yams?|leeks?|beets?|mushrooms?|okra|brussels|green beans|snap peas|radish(?:es)?|fennel|artichokes?|collards?|onions?|shallots?|tomato(?:es)?|carrots?|bell peppers?|eggplants?|jicama|turnips?|rutabagas?)\b/i,
+  fib: /\b(beans?|lentils?|chickpeas?|garbanzos?|chia|flax(?:seed)?|psyllium|quinoa|buckwheat|seeds?|berr(?:y|ies)|kiwi|pacha)\b/i
 };
-const ECK_NAMES = { veg: "Vegetables", prot: "Protein", fib: "Fiber foods" };
-const ECK_DEF = { veg: 5, protMeals: 3, fib: 2 };
+const ECK_NAMES = { veg: "Vegetables", prot: "Protein", fib: "Fiber" };
+/* grainsDinner: grains and oats are only suggested for dinner. On in this app; the shared app starts with it off (any food, any meal). */
+const ECK_DEF = { veg: 5, protMeals: 3, fiberG: 0, grainsDinner: 0, protG: 15 };
 function eckGoals(){ return Object.assign({}, ECK_DEF, S.eatGoals||{}); }
 function eckGroups(it){
   const id = it.id||"", out = new Set();
   for(const [g, ids] of Object.entries(ECK_GROUP)) if((" "+ids+" ").includes(" "+id+" ")) out.add(g);
   for(const g of (ECK_ALSO[id]||[])) out.add(g);
-  if(!out.size) for(const [g, re] of Object.entries(ECK_WORDS)) if(re.test(it.n||"")) out.add(g);
+  if(!out.size && !/\b(broth|stock|bouillon|powder|seasoning|sauce)\b/i.test(it.n||"")) for(const [g, re] of Object.entries(ECK_WORDS)) if(re.test(it.n||"")) out.add(g);
   return [...out];
 }
+/* Seasonings and liquids aren't a food group, so they aren't listed as "not counted". */
+const ECK_SEASON = /\b(garlic|broth|stock|salt|pepper|oil|ghee|butter|lime|lemon|vinegar|herbs?|spices?|cilantro|parsley|basil|ginger|cumin|oregano|thyme|sage|turmeric|sauce|dressing|water|tea|coffee)\b/i;
+function ECK_ID_GROUP(id){ return Object.keys(ECK_GROUP).filter(g=>(" "+ECK_GROUP[g]+" ").includes(" "+id+" ")); }
+/* A pantry item with label numbers counts by them: 15 g protein or more in what you ate counts as protein for that meal
+   (a snack too), and its fiber grams are added. Found by id, or by the same name when typed in. */
+/* The protein threshold is a settable goal (protG). */
+const ECK_PROT_G_ = ()=>Number(eckGoals().protG)||15;
+/* Fiber grams in one serving (½ cup cooked, 1 cup raw leafy, 1 tbsp seeds, 1 slice bread), rounded from USDA FoodData Central.
+   Used for foods without a label. */
+const ECK_FIBER_ID = { driedbeans:7, m_beans:7, blackbeans:7.5, chickpeas:6, quinoa:2.6, m_quinoa:2.6, buckwheat:2.3, m_buckwheat:2.3,
+  chia:4, m_chiajam:4, psyllium:5, flax:2, pacha:2, sesame:1, sunflower:3, pepitas:1.7, walnuts:2, raspberries:4, kiwi:2, persimmon:6,
+  artichoke:3, spinach:2, chard:1.8, zucchini:1, cucumber:0.5, snappeas:1.3, asparagus:1.8, leeks:0.5, onion:1, beets:1.7, butternut:3.4,
+  acorn:4.5, piepumpkin:3, pumpkincan:3.5, sweetpotato:3.3, m_roastveg:3, edamame:4, mesclun:1, m_chickenstew:4, m_lambstew:6, m_bison:1,
+  inulin:3, chickpeaflour:2.5, buckwheatflour:3, peaprotein:0 };
+const ECK_FIBER_WORD = { bean:7, lentil:7.8, chickpea:6, garbanzo:6, chia:4, flax:2, flaxseed:2, psyllium:5, quinoa:2.6, buckwheat:2.3, seed:2, berry:4, berri:4,
+  kiwi:2, pacha:2, spinach:2, chard:1.8, kale:1.3, collard:2.6, zucchini:1, squash:3.4, cucumber:0.5, broccoli:2.6, cauliflower:1.4, cabbage:1,
+  "bok choy":1, asparagu:1.8, lettuce:0.5, arugula:0.3, celery:0.8, leek:0.5, beet:1.7, mushroom:0.9, okra:2, brussel:2, "green bean":2, "snap pea":1.3,
+  radish:0.9, fennel:1.4, artichoke:3, onion:1, shallot:0.5, tomato:1.2, carrot:2.3, "bell pepper":1.3, eggplant:1.2, jicama:3, turnip:1.5,
+  rutabaga:2, "sweet potato":3.3, yam:3, salad:1.5, green:1.5, veg:2, veggie:2, vegetable:2, edamame:4 };
+const eckStem = w=>String(w).toLowerCase().replace(/(?:es|s)$/, "");
+/* Fiber grams in one serving of a pantry food: its label, else the table, else the words in its name. */
+function eckFiberOf(p){
+  const lab = ECK_LABEL(p); if(lab && lab.fiber!=null) return Number(lab.fiber)||0;
+  if(ECK_FIBER_ID[p.id]!=null) return ECK_FIBER_ID[p.id];
+  const ws = (String(p.n||"").match(new RegExp(ECK_WORDS.veg.source+"|"+ECK_WORDS.fib.source, "gi"))||[]).map(eckStem);
+  return ws.length ? Math.max(...ws.map(w=>ECK_FIBER_WORD[w]||0)) : 0;
+}
+/* The day's fiber goal in grams: yours if you set one, else your fiber ramp for that day, else 30. */
+function eckFiberGoal(key){
+  const G = eckGoals(); if(G.fiberG) return G.fiberG;
+  if(typeof fiberInfo==="function"){ const n = parseInt(fiberInfo(parseYmd(key)).target); if(n) return n; }
+  return 30;
+}
+function ECK_LABEL(it){
+  let c = []; try{ c = (JSON.parse(localStorage.getItem("pantryplanner.v1")||"{}").custom)||[]; }catch(_){}
+  const n = String(it.n||"").trim().toLowerCase();
+  const x = c.find(x=>x.id===it.id) || c.find(x=>x.n && x.n.trim().toLowerCase()===n);
+  const l = x && x.label; return l && (l.protein!=null || l.fiber!=null) ? l : null;
+}
+function ECK_READY(){ try{ return JSON.parse(localStorage.getItem("pantryplanner.ready")||"{}")||{}; }catch(_){ return {}; } }
 function eckTally(key){
-  const ate = ((S.log[key]||{}).ate)||[], t = { veg:0, fib:0, protMeals:new Set(), meals:new Set(), ids:new Set(), unknown:[] };
+  const ate = ((S.log[key]||{}).ate)||[], t = { veg:0, fib:0, protMeals:new Set(), meals:new Set(), ids:new Set(), words:new Set(), unknown:[], labeled:[] };
   for(const a of ate){
     if(a.m!=="s") t.meals.add(a.m);
     for(const it of (a.items||[])){
-      const q = Number(it.q)||1, gs = eckGroups(it);
+      const q = Number(it.q)||1;
       if(it.id) t.ids.add(it.id);
+      const lab = ECK_LABEL(it);
+      if(lab){
+        if((Number(lab.protein)||0)*q >= ECK_PROT_G_()) t.protMeals.add(a.m);
+        t.fib += (Number(lab.fiber)||0)*q;
+        if(eckGroups(it).includes("veg")) t.veg += q;
+        t.labeled.push(it.n);
+        continue;
+      }
+      // A whole meal from your plan counts what's in it: each vegetable about one serving (up to 3), fiber foods up to 2.
+      const r = /^meal:/.test(it.id||"") && ECK_READY().r ? (ECK_READY().r[it.id.slice(5)]||null) : null;
+      if(r && (r.ids||[]).length){
+        const parts = r.ids.map(id=>({id, n:""})), has = g=>parts.filter(x=>eckGroups(x).includes(g)).length;
+        for(const id of r.ids) t.ids.add(id);
+        t.veg += Math.min(3, has("veg"))*q; t.fib += r.ids.reduce((s,id)=>s+(ECK_FIBER_ID[id]||0), 0)*q;
+        if(has("prot") && a.m!=="s") t.protMeals.add(a.m);
+        if(!has("veg") && !has("fib") && !has("prot")) t.unknown.push(it.n);
+        continue;
+      }
+      // Typed foods: find every food word, with or without commas ("beef spinach chard in bone broth" counts beef, spinach and chard).
+      // Broth and stock are left out, so "chicken bone broth" isn't counted as chicken.
+      if(!it.id || !ECK_ID_GROUP(it.id).length){
+        const txt = String(it.n||"").replace(/\b(?:[a-z]+\s+){0,2}(?:broth|stock|bouillon)\b/gi, " ");
+        const found = g=>[...new Set((txt.match(new RegExp(ECK_WORDS[g].source, "gi"))||[]).map(w=>w.toLowerCase().replace(/(?:es|s)$/, "")))];
+        const v = found("veg"), f = found("fib"), p = found("prot");
+        for(const w of [...v, ...f, ...p]) t.words.add(w);
+        t.veg += Math.min(4, v.length)*q; t.fib += [...new Set([...v, ...f])].reduce((s,w)=>s+(ECK_FIBER_WORD[w]||0), 0)*q;
+        if(p.length && a.m!=="s") t.protMeals.add(a.m);
+        if(!v.length && !f.length && !p.length && !ECK_SEASON.test(txt)) t.unknown.push(it.n);
+        continue;
+      }
+      const gs = eckGroups(it);
       if(!gs.length) t.unknown.push(it.n);
       if(gs.includes("veg")) t.veg += q;
-      if(gs.includes("fib")) t.fib += q;
+      t.fib += eckFiberOf(it)*q;
       if(gs.includes("prot") && a.m!=="s") t.protMeals.add(a.m);
     }
   }
@@ -235,14 +315,17 @@ function eckTally(key){
 /* Pantry foods for a group: ticked in the pantry, fit your rules, not already eaten that day. */
 function eckPantry(g, t){
   let bad = []; try{ bad = (JSON.parse(localStorage.getItem("pantryplanner.ready")||"{}").bad)||[]; }catch(_){}
-  return pantryList().filter(p=>p.have && !p.mine && !bad.includes(p.id) && !t.ids.has(p.id) && eckGroups(p).includes(g)).slice(0, 5);
+  const ok = pantryList().filter(p=>p.have && !p.mine && !bad.includes(p.id) && !t.ids.has(p.id) && ![...t.words].some(w=>new RegExp("\\b"+w+"(?:es|s)?\\b","i").test(p.n)));
+  // Fiber: the foods with the most fiber per serving first.
+  if(g==="fib") return ok.map(p=>Object.assign({}, p, {fg:eckFiberOf(p)})).filter(p=>p.fg>=2).sort((a,b)=>b.fg-a.fg).slice(0, 6);
+  return ok.filter(p=>eckGroups(p).includes(g)).slice(0, 5);
 }
 /* Which meal a food goes with: heavier carbs at dinner, cucumber at breakfast, chia and psyllium any time. */
-function eckSlot(id, g, t){
+function eckSlot(id, g, t, n){
   if(g==="prot") return ["b","l","d"].find(m=>!t.protMeals.has(m)) || "l";
   if(/^(cucumber|pacha)$/.test(id)) return "b";
   if(/^(chia|psyllium|flax|m_chiajam)$/.test(id)) return "";
-  if(g==="fib") return /^(raspberries|kiwi|walnuts|sesame|sunflower|pepitas)$/.test(id) ? "s" : "d";
+  if(g==="fib") return /^(raspberries|kiwi|walnuts|sesame|sunflower|pepitas)$/.test(id) ? "s" : (eckGoals().grainsDinner && /quinoa|buckwheat|oat|rice|millet|grain/i.test(id+" "+(n||""))) ? "d" : "";
   return /^(cucumber|mesclun|snappeas)$/.test(id) ? "l" : "d";
 }
 const ECK_SLOTN = { b:"breakfast", l:"lunch", s:"a snack", d:"dinner", "":"any time" };
@@ -260,21 +343,25 @@ function eatCheckHtml(key){
   const rows = [
     ["veg", t.veg, G.veg, "servings"],
     ["prot", t.protMeals.size, G.protMeals, "meals"],
-    ["fib", t.fib, G.fib, "servings"]
+    ["fib", Math.round(t.fib), eckFiberGoal(key), "g"]
   ];
   const short = rows.filter(r=>r[1] < r[2]);
   const have = new Set(((S.addPlan||{})[tgt]||[]).map(x=>x.id));
-  const sum = rows.map(([g,v,goal])=>`${ECK_NAMES[g]} ${fmtQ(v)}/${goal}`).join(" · ");
+  const sum = rows.map(([g,v,goal,u])=>`${ECK_NAMES[g]} ${fmtQ(v)}/${goal}${u==="g"?" g":""}`).join(" · ");
   const body = short.length ? short.map(([g,v,goal,u])=>{
     const opts = eckPantry(g, t);
     const need = goal - v;
     return `<div class="stack" style="gap:4px;margin-top:8px"><b>${esc(ECK_NAMES[g])}: ${fmtQ(v)} of ${goal} ${u}</b>
-      <small class="muted">${g==="prot" ? `Add protein to ${["b","l","d"].filter(m=>!t.protMeals.has(m)).map(m=>ECK_SLOTN[m]).join(" and ")||"a meal"}.` : `About ${fmtQ(need)} more ${need===1?"serving":"servings"}.`} ${opts.length ? `Tap to add ${isTmrw?"to tomorrow":"later today"}:` : "Nothing for this is ticked in your pantry yet."}</small>
-      ${opts.length?`<div class="chips" style="gap:8px">${opts.map(p=>{ let m = eckSlot(p.id, g, t); if(!isTmrw && m && t.meals.has(m)) m = ["l","d"].find(x=>!t.meals.has(x)) || ""; return `<button class="btn ${have.has(p.id)?"":"ghost"}" data-eckadd="${esc(p.id)}" data-eckm="${m}" data-day="${key}">${have.has(p.id)?"✓ ":""}${esc(p.n)} <small style="opacity:.75;font-weight:400">${esc(ECK_SLOTN[m])}</small></button>`; }).join("")}</div>`:""}</div>`;
+      <small class="muted">${g==="prot" ? `Add protein to ${["b","l","d"].filter(m=>!t.protMeals.has(m)).map(m=>ECK_SLOTN[m]).join(" and ")||"a meal"}.` : u==="g" ? `About ${need} g to go.` : `About ${fmtQ(need)} more ${need===1?"serving":"servings"}.`} ${opts.length ? `Tap to add ${isTmrw?"to tomorrow":"later today"}:` : "Nothing for this is ticked in your pantry yet."}</small>
+      ${opts.length?`<div class="chips" style="gap:8px">${opts.map(p=>{ let m = eckSlot(p.id, g, t, p.n); if(!isTmrw && m && t.meals.has(m)) m = ["l","d"].find(x=>!t.meals.has(x)) || ""; return `<button class="btn ${have.has(p.id)?"":"ghost"}" data-eckadd="${esc(p.id)}" data-eckm="${m}" data-day="${key}">${have.has(p.id)?"✓ ":""}${esc(p.n)} <small style="opacity:.75;font-weight:400">${p.fg?`about ${Math.round(p.fg)} g, `:""}${esc(ECK_SLOTN[m])}</small></button>`; }).join("")}</div>`:""}</div>`;
   }).join("") : `<p>All three goals met. Nice work.</p>`;
+  const fibOpts = [0, 15, 20, 25, 30, 35, 40, 45, 50], rampG = typeof fiberInfo==="function" ? parseInt(fiberInfo(parseYmd(key)).target)||0 : 0;
   const goalsHtml = `<details style="margin-top:8px"><summary><small>Change the goals</small></summary><div class="stack" style="gap:6px">
-    ${[["veg","Vegetable servings a day",1,10],["protMeals","Meals with protein",1,4],["fib","Fiber food servings a day",0,6]].map(([k,l,a,b])=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400">${l}<select data-eckgoal="${k}" style="width:auto">${Array.from({length:b-a+1},(_,i)=>a+i).map(v=>`<option ${v===G[k]?"selected":""}>${v}</option>`).join("")}</select></label>`).join("")}
-    <small class="muted">A serving is ½ cup cooked or 1 cup raw leafy vegetables; for fiber foods, ½ cup beans or grains, 1 tbsp seeds, or ½ cup berries.</small>
+    ${[["veg","Vegetable servings a day",1,10],["protMeals","Meals with protein",1,4],["protG","Grams of protein (from a label) that count as a protein meal",5,40]].map(([k,l,a,b])=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400">${l}<select data-eckgoal="${k}" style="width:auto">${Array.from({length:b-a+1},(_,i)=>a+i).map(v=>`<option ${v===G[k]?"selected":""}>${v}</option>`).join("")}</select></label>`).join("")}
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400">Fiber a day<select data-eckgoal="fiberG" style="width:auto">${fibOpts.map(v=>`<option value="${v}" ${v===(G.fiberG||0)?"selected":""}>${v ? v+" g" : rampG ? `Follow my fiber ramp (${rampG} g)` : "30 g"}</option>`).join("")}</select></label>
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" data-eckgrain="1" ${G.grainsDinner?"checked":""}> Suggest grains and oats for dinner only</label>
+    <small class="muted">A vegetable serving is ½ cup cooked or 1 cup raw leafy. Fiber for foods without a label is an estimate for one serving (½ cup beans, grains or vegetables, 1 tbsp seeds), from USDA FoodData Central.</small>
+    <small class="muted">Foods with a label count by its numbers: ${ECK_PROT_G_()} g protein or more in what you ate counts as a protein meal (a snack too), and its fiber grams are added. Fiber grams for other foods: ${srcNote("usda-fdc")}${t.labeled.length?` Counted from labels today: ${esc([...new Set(t.labeled)].join(", "))}.`:""}</small>
     ${t.unknown.length?`<small class="muted">Not counted (I couldn't tell what group): ${esc([...new Set(t.unknown)].join(", "))}.</small>`:""}</div></details>`;
   const open = LITE_FOLDS.has("eck");
   return planHtml + `<details class="panel" data-litefold="eck" ${open?"open":""}><summary><b>${isTmrw?"How today looked":"How today is going"}</b><br><small class="muted" style="white-space:normal">${sum}</small></summary>${body}${goalsHtml}</details>`;
@@ -292,6 +379,7 @@ function eckClick(t){
   return false;
 }
 function eckChange(t){
+  if(t.dataset.eckgrain){ S.eatGoals = Object.assign({}, S.eatGoals||{}, {grainsDinner: t.checked?1:0}); save(); render(); return true; }
   if(!t.dataset.eckgoal) return false;
   S.eatGoals = Object.assign({}, S.eatGoals||{}, {[t.dataset.eckgoal]: Number(t.value)}); save(); render(); return true;
 }
@@ -333,7 +421,12 @@ function renderLite(){
       </section></div>`;
     return;
   }
-  const evLine = [...LITE_ANCHORS, ["closed","Kitchen closed"]].filter(([a])=>ev[a]).map(([a,n])=>`<span class="chip">${esc(n)} <input type="time" class="evtime" data-liteevtime="${a}" value="${esc(ev[a])}" aria-label="${esc(n)} time, tap to change"> <button class="linkbtn" data-liteunev="${a}" aria-label="Undo ${esc(n)}" style="margin-left:6px;font-size:1.5rem;line-height:1;font-weight:700;min-width:32px;min-height:32px;padding:0 4px;text-decoration:none">×</button></span>`).join(" ");
+  // One chip per thing you ate, at its own time, plus the other moments (on waking, sunset, bedtime, kitchen closed).
+  liteEvSync(lg);
+  const ateL = lg.ate||[], evChips = [];
+  ateL.forEach((a,i)=>{ const n = (LITE_ANCHORS.find(([k])=>k===a.m)||[,"Ate"])[1]; evChips.push([a.t||"", `<span class="chip">${esc(n)} <input type="time" class="evtime" data-liteatetime="${i}" value="${esc(a.t||"")}" aria-label="${esc(n)} time, tap to change"></span>`]); });
+  for(const [a,n] of [...LITE_ANCHORS, ["closed","Kitchen closed"]]) if(ev[a] && !ateL.some(x=>x.m===a)) evChips.push([ev[a], `<span class="chip">${esc(n)} <input type="time" class="evtime" data-liteevtime="${a}" value="${esc(ev[a])}" aria-label="${esc(n)} time, tap to change"> <button class="linkbtn" data-liteunev="${a}" aria-label="Undo ${esc(n)}" style="margin-left:6px;font-size:1.5rem;line-height:1;font-weight:700;min-width:32px;min-height:32px;padding:0 4px;text-decoration:none">×</button></span>`]);
+  const evLine = evChips.sort((x,y)=>x[0].localeCompare(y[0])).map(x=>x[1]).join(" ");
   view.innerHTML = `<div class="stack lite">
     <section class="panel"><div class="lbig">
       ${ev.wake?"":`<button class="btn" data-liteev="wake">I'm up</button>`}
@@ -421,20 +514,26 @@ function liteClick(t){
     const entry = LITE.meal ? {m, t:t0, items, meal:LITE.meal} : {m, t:t0, items};
     if(old) lg.ate[LITE.edit] = entry; else (lg.ate=lg.ate||[]).push(entry);
     lg.ate.sort((a,b)=>(a.t||"").localeCompare(b.t||""));
+    liteEvSync(lg);
+    // Eating after the kitchen closed opens it again, so "Done eating for today" is back.
+    let reopened = false;
+    if(lg.ev.closed && t0 > lg.ev.closed){ delete lg.ev.closed; liteKitchen(key, false); if(typeof closedSync==="function") closedSync(key, ""); reopened = true; }
     const upd = document.getElementById("lite-upd"), sm = liteSavedMeal(); if(upd && upd.checked && sm) sm.items = items.map(x=>({id:x.id, n:x.n, q:x.q}));
     if(QM_DONE[m]) lg.done[QM_DONE[m]] = true;
     const keep = document.getElementById("lite-keep"), kname = ((document.getElementById("lite-keepname")||{}).value||"").trim();
     let kept = "";
     if(keep && keep.checked && items.length){ const nm = kname || items.map(x=>x.n).join(", "); const id = addMyMeal(m, nm); const mm = myMeals().find(x=>x.id===id); if(mm){ mm.items = items.map(x=>({id:x.id, n:x.n, q:x.q})); kept = nm; } }
-    liteReset(); save(); render(); window.scrollTo(0,0); toast(kept ? "Saved, and \u201c"+kept+"\u201d is now one of your meals." : (TAB==="lite" ? "Saved. What goes with it is at the top." : "Saved.")); return true; }
+    liteReset(); save(); render(); window.scrollTo(0,0); toast(kept ? "Saved, and \u201c"+kept+"\u201d is now one of your meals." : reopened ? "Saved. Kitchen is open again; tap Done eating for today when you're finished." : (TAB==="lite" ? "Saved. What goes with it is at the top." : "Saved.")); return true; }
   if(t.dataset.litedone){ const lg = dayLog(t.dataset.day); (lg.lite=lg.lite||{})[t.dataset.litedone] = true; liteMarkFull(t.dataset.day, t.dataset.sid); save(); render(); return true; }
   if(t.dataset.liteatedel!==undefined){ const lg = dayLog(key), gone = (lg.ate||[]).splice(+t.dataset.liteatedel,1)[0];
     if(gone && !(lg.ate||[]).some(a=>a.m===gone.m)){ if(QM_DONE[gone.m]) delete lg.done[QM_DONE[gone.m]]; if(lg.ev) delete lg.ev[gone.m]; }
-    save(); render(); return true; }
+    liteEvSync(lg); save(); render(); return true; }
   if(t.dataset.litefull){ TAB = "today"; render(); window.scrollTo(0,0); return true; }
   return false;
 }
 function liteChange(t){
+  if(t.dataset.liteatetime!==undefined){ const key = LITE.day || ymd(new Date()), lg = dayLog(key), a = (lg.ate||[])[+t.dataset.liteatetime]; if(!a || !t.value) return true;
+    a.t = t.value; lg.ate.sort((x,y)=>(x.t||"").localeCompare(y.t||"")); liteEvSync(lg); save(); render(); toast("Changed to "+niceTime(t.value)); return true; }
   if(t.dataset.liteevtime){ const a = t.dataset.liteevtime, key = LITE.day || ymd(new Date()), lg = dayLog(key); if(!t.value) return true; (lg.ev=lg.ev||{})[a] = t.value; save(); render(); toast("Changed to "+niceTime(t.value)); return true; }
   if(t.dataset.alert){ S[t.dataset.alert] = t.checked; save(); return true; }
   if(t.dataset.liteq){ const v = Number(t.value); if(v>0) LITE.pick[t.dataset.liteq] = v; LITE.other = (document.getElementById("lite-other")||{}).value||""; render(); return true; }

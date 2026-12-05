@@ -231,6 +231,11 @@ function setupBody(id){
       ${[["b","breakfast"],["l","lunch"],["d","dinner"]].map(([k,n])=>suCk(`data-rhw="${k}"`, !!(Rh.walkAfter||{})[k], (Number(Rh.walkMin)||10)+"-minute walk after "+n)).join("")}
     </div>
     ${S.waterMode==="weight"?"":`<label style="max-width:16rem">Daily water goal <small class="muted" style="font-weight:400">ounces, optional</small><input type="number" id="su-water" min="0" max="300" data-p="waterGoal" value="${Number(S.waterGoal)?esc(S.waterGoal):""}" placeholder="Not set"></label>`}
+    <h3>Food goals</h3>
+    <p class="muted">Lite's "How today is going" counts these and suggests foods from your pantry to fill the gaps.</p>
+    ${(()=>{ const G = Object.assign({veg:5, protMeals:3, fiberG:0, grainsDinner:0, protG:15}, S.eatGoals||{}), rampG = typeof fiberInfo==="function" ? parseInt(fiberInfo(new Date()).target)||0 : 0;
+      return `<div class="grid2">${[["veg","Vegetable servings a day",1,10],["protMeals","Meals with protein",1,4],["protG","Grams of protein (from a label) that count as a protein meal",5,40]].map(([k,l,a,b])=>`<label>${l}<select data-eckgoal="${k}">${Array.from({length:b-a+1},(_,i)=>a+i).map(v=>`<option value="${v}" ${Number(G[k])===v?"selected":""}>${v}</option>`).join("")}</select></label>`).join("")}<label>Fiber goal (g a day)<select data-eckgoal="fiberG">${[0,15,20,25,30,35,40,45,50].map(v=>`<option value="${v}" ${v===(Number(G.fiberG)||0)?"selected":""}>${v ? v+" g" : rampG ? `Follow my fiber ramp (${rampG} g now)` : "30 g"}</option>`).join("")}</select></label></div>
+      <div class="su-grid">${suCk(`data-eckgrain="1"`, !!G.grainsDinner, "Keep grains and oats for dinner?", "Off: any food can be suggested for any meal. On: grains and oats are only suggested for dinner.")}</div>`; })()}
     <small class="muted">Fasting windows, walks after meals and other daily rhythm options are under More, then Times &amp; reminders. Check fasting with your care team first, especially with diabetes medicines.</small>`;
   }
   if(id==="routine"){

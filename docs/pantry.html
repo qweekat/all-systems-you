@@ -136,6 +136,11 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
 .gitem .box { flex: none; width: 28px; height: 28px; border-radius: 8px; border: 2px solid var(--accent); display: grid; place-items: center; color: var(--on-accent); }
 .gitem.got { opacity: .55; text-decoration: line-through; }
 .gitem.got .box { background: var(--accent); }
+.grow { display: flex; gap: 6px; align-items: stretch; }
+.grow .gitem { flex: 1; min-width: 0; }
+.cgbtn { flex: none; font: inherit; font-size: 0.8rem; border: 1px solid var(--line); border-radius: 12px; margin: 6px 0; padding: 4px 8px; background: none; color: var(--muted); cursor: pointer; max-width: 76px; line-height: 1.2; }
+.cgbox { border: 2px solid var(--accent); border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; display: flex; flex-direction: column; gap: 8px; }
+.cgbox .row .btn { min-height: 44px; }
 .gitem small { display: block; font-size: .85rem; color: var(--muted); text-decoration: none; }
 </style>
 </head>
@@ -612,15 +617,19 @@ var HH = (function(){
     const taken = [], hits = [];
     // "gluten free", "dairy-free", "free of soy", "no added sugar", "without eggs": the named food is what's left out, so it can't trigger a warning.
     const NEG = /\b([a-z]+)[ -]free\b|\b(?:free (?:of|from)|no(?: added)?|without|zero)[ -]([a-z]+)\b/gi;
-    for (let n; (n = NEG.exec(text));) { const w = n[1] || n[2], s = n.index + n[0].toLowerCase().indexOf(w.toLowerCase(), n[1] ? 0 : n[0].length - w.length); taken.push([s, s + w.length]); }
+    for (let n; (n = NEG.exec(text));) { const w = n[1] || n[2], s = n.index + n[0].toLowerCase().indexOf(w.toLowerCase(), n[1] ? 0 : n[0].length - w.length); taken.push([s, s + w.length, 'neg']); }
+    // Kitchen basics that only look like a listed food: baking soda isn't soda.
+    const SAFE = /\b(?:baking soda|baking powder|club soda|soda water|cream of tartar)\b/gi;
+    for (let n; (n = SAFE.exec(text));) taken.push([n.index, n.index + n[0].length, 'neg']);
     for (const r of RULES) {
       r.re.lastIndex = 0;
       let m;
       while ((m = r.re.exec(text))) {
         if (!m[0]) { r.re.lastIndex++; continue; }
         const s = m.index, e = s + m[0].length;
-        if (taken.some(([a, b]) => s < b && e > a)) continue;
-        taken.push([s, e]);
+        // A "fine" word only covers itself: "butter" being fine doesn't make "almond butter" fine.
+        if (taken.some(([a, b, k]) => s < b && e > a && (k !== 'ok' || (s >= a && e <= b)))) continue;
+        taken.push([s, e, r.level === 'ok' ? 'ok' : 'hit']);
         if (r.level !== 'ok') hits.push({ rule: r, word: m[0] });
       }
     }
@@ -1255,7 +1264,54 @@ var HH = (function(){
   const lvlOf = hits => worst(hits);
   const rank = l => l ? ORDER.indexOf(l) : 99;   // lower is more serious
   // Stand-ins that your rules say to avoid are skipped when another one fits.
-  const idsOf = e => Array.isArray(e[0]) ? e[0] : [e[0]];
+  const idsOf = e => cgMap(Array.isArray(e[0]) ? e[0] : [e[0]]);
+  // ---------- Can't get it ----------
+  // state.cantGet[id] = { until: 'YYYY-MM-DD', to: id or '' }. Until then, meals use "to" instead (or skip it).
+  const cgYmd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  function cgActive(id) { const c = (state.cantGet || {})[id]; return c && c.until >= cgYmd(new Date()) ? c : null; }
+  function cgMap(ids) {
+    if (!state.cantGet) return ids;
+    const out = [];
+    for (const id of ids) { const c = cgActive(id), to = c ? c.to : id; if (to && !out.includes(to)) out.push(to); }
+    return out;
+  }
+  // Swaps stay the same kind of food: produce splits into fruit, herbs and aromatics, and vegetables; everything else goes by its section.
+  const CG_FRUIT = /(apple|berr|lemon|lime|orange|pear|peach|plum|kiwi|banana|grape|melon|cherr|mango|persimmon|avocado|fruit)/i, CG_HERB = /(herb|garlic|onion|ginger|cilantro|parsley|basil|jalape|shallot|scallion|leek)/i;
+  const cgKind = id => { const i = ITEM[id]; if (!i) return ''; return i.c === 'produce' ? (CG_FRUIT.test(id + ' ' + i.n) ? 'fruit' : CG_HERB.test(id + ' ' + i.n) ? 'herb' : 'veg') : i.c; };
+  // Swaps: same kind of food, fits your rules, not one you also can't get. Local now first, then what you have.
+  function cgOptions(id) {
+    const k = cgKind(id);
+    return ITEMS.filter(i => i.id !== id && !i.make && cgKind(i.id) === k && k !== 'others' && !cgActive(i.id) && worst(itemHits(i.id)) !== 'avoid')
+      .sort((a, b) => (localNow(b) - localNow(a)) || (has(b.id) - has(a.id)) || a.n.localeCompare(b.n)).slice(0, 4);
+  }
+  // Back when it's local again (from your season settings), else in 30 days.
+  function cgUntil(id) {
+    const now = new Date(), i = ITEM[id], t = i ? seasonType(i) : '';
+    if (t && t !== 'year' && t !== 'none')
+      for (let k = 1; k <= 12; k++) { const d = new Date(now.getFullYear(), now.getMonth() + k, 1); if (localNow(i, d.getMonth() + 1)) { const name = d.toLocaleDateString(undefined, { month: 'long' }); d.setDate(0); return [cgYmd(d), name]; } }
+    return [cgYmd(new Date(now.getTime() + 30 * 864e5)), ''];
+  }
+  const cgName = id => ITEM[id]?.n || id;
+  let cgOpen = '';
+  function cgBoxHtml(id) {
+    const opts = cgOptions(id), [, back] = cgUntil(id);
+    return `<div class="cgbox"><b>Can't get ${esc(cgName(id))}?</b>
+      <span class="small muted">${opts.length ? 'Pick one to use instead in every meal' : 'Nothing similar fits'}${back ? `, until it's local again (${esc(back)})` : ' for the next 30 days'}.</span>
+      <div class="row">${opts.map(i => `<button class="btn" data-cgto="${esc(i.id)}" data-cgid="${esc(id)}">${esc(i.n)}${localNow(i) ? ' <span class="small" style="opacity:.75">local now</span>' : has(i.id) ? ' <span class="small" style="opacity:.75">have it</span>' : ''}</button>`).join('')}
+      <button class="btn ghost" data-cgto="" data-cgid="${esc(id)}">Just leave it out</button><button class="btn ghost" data-cgx="1">Cancel</button></div></div>`;
+  }
+  function cgApply(id, to) {
+    const [until, back] = cgUntil(id);
+    (state.cantGet = state.cantGet || {})[id] = { until, to };
+    delete state.got[id];
+    save(); rebuild();
+    toast(to ? `${cgName(id)} swapped for ${cgName(to)}${back ? ' until ' + back : ' for 30 days'}` : `${cgName(id)} left out${back ? ' until ' + back : ' for 30 days'}`);
+  }
+  function cgListHtml() {
+    for (const k of Object.keys(state.cantGet || {})) if (!cgActive(k)) delete state.cantGet[k];
+    const on = Object.keys(state.cantGet || {});
+    return on.length ? `<p class="small muted" style="margin-top:8px">Can't get right now: ${on.map(id => { const c = state.cantGet[id]; return `${esc(cgName(id))} → ${esc(c.to ? cgName(c.to) : 'left out')} <button class="btn ghost sm" data-cgback="${esc(id)}">back on the list</button>`; }).join(' · ')}</p>` : '';
+  }
   const okIds = e => { const ids = idsOf(e); const ok = ids.filter(id => lvlOf(itemHits(id)) !== 'avoid'); return ok.length ? ok : ids; };
   // A meal's flags: each ingredient counts by its mildest stand-in. Optional ones and others' add-ons don't count against the meal.
   function recipeHits(r, seen) {
@@ -1317,7 +1373,9 @@ var HH = (function(){
     for (const r of Object.values(RECIPE)) {
       if (r.t === 'batch') continue;
       const nd = needs(r), hard = hardBuy(nd);
-      out[r.id] = { n: r.n, t: r.t, buy: hard.map(id => ITEM[id]?.n || id), cook: [...nd.cook].map(b => RECIPE[b]?.n || b), off: recipeHits(r).lvl === 'avoid' ? 1 : 0, mine: r.mine ? 1 : 0 };
+      out[r.id] = { n: r.n, t: r.t, buy: hard.map(id => ITEM[id]?.n || id), cook: [...nd.cook].map(b => RECIPE[b]?.n || b), off: recipeHits(r).lvl === 'avoid' ? 1 : 0, mine: r.mine ? 1 : 0,
+        // What's in it, so the daily app can count vegetables, protein and fiber when you log this meal.
+        ids: [...new Set((r.ings || []).flatMap(g => Array.isArray(g) ? [Array.isArray(g[0]) ? g[0][0] : g[0]] : typeof g === 'string' ? matchIds(g) : []))] };
     }
     cooking = saved;
     let raw = ''; try { raw = localStorage.getItem(KEY) || ''; } catch (e) {}
@@ -1985,12 +2043,12 @@ var HH = (function(){
       if (!ids.length) continue;
       out.push(`<div class="shop-group"><h3>${esc(cname)}</h3>${ids.map(id => {
         const amts = [...buy.get(id).entries()].map(([from, x]) => `${x.amt}${x.n > 1 ? ' ×' + x.n : ''} (${from})`).join('; ');
-        return `<label class="shop-item ${state.got[id] ? 'got' : ''}"><input type="checkbox" data-got="${id}" ${state.got[id] ? 'checked' : ''}><span><span class="nm">${esc(ITEM[id]?.n || id)}</span>${localNow(ITEM[id]) ? ' <span class="pill ok">local now</span>' : ''}<br><span class="amt">${esc(amts)}</span></span></label>`;
+        return `<label class="shop-item ${state.got[id] ? 'got' : ''}"><input type="checkbox" data-got="${id}" ${state.got[id] ? 'checked' : ''}><span><span class="nm">${esc(ITEM[id]?.n || id)}</span>${localNow(ITEM[id]) ? ' <span class="pill ok">local now</span>' : ''}<br><span class="amt">${esc(amts)}</span> <button class="btn ghost sm" data-cgopen="${esc(id)}">can't get it</button></span></label>${cgOpen === id ? cgBoxHtml(id) : ''}`;
       }).join('')}</div>`);
     }
     if (others.size) out.push(`<div class="shop-group"><h3>For others</h3>${[...others.keys()].map(id =>
       `<label class="shop-item ${state.got[id] ? 'got' : ''}"><input type="checkbox" data-got="${id}" ${state.got[id] ? 'checked' : ''}><span class="nm">${esc(ITEM[id].n)}</span></label>`).join('')}</div>`);
-    document.getElementById('shop-list').innerHTML = out.join('') || `<p class="empty">${entries.length ? 'You have everything for this plan.' : 'Your list fills in as you plan meals.'}</p>`;
+    document.getElementById('shop-list').innerHTML = (out.join('') || `<p class="empty">${entries.length ? 'You have everything for this plan.' : 'Your list fills in as you plan meals.'}</p>`) + cgListHtml();
   }
   document.getElementById('plan-list').addEventListener('click', e => {
     const id = e.target.dataset.step;
@@ -1999,6 +2057,16 @@ var HH = (function(){
     if (!state.plan[id]) delete state.plan[id];
     save(); render();
   });
+  // Returns true when the click was a "can't get it" button. redraw is the list that holds it.
+  function cgClick(e, redraw) {
+    const b = e.target.closest('button'); if (!b) return false;
+    if (b.dataset.cgopen) { e.preventDefault(); cgOpen = cgOpen === b.dataset.cgopen ? '' : b.dataset.cgopen; redraw(); return true; }
+    if (b.dataset.cgx) { e.preventDefault(); cgOpen = ''; redraw(); return true; }
+    if (b.dataset.cgid !== undefined && b.dataset.cgto !== undefined) { e.preventDefault(); cgApply(b.dataset.cgid, b.dataset.cgto); cgOpen = ''; render(); redraw(); return true; }
+    if (b.dataset.cgback) { e.preventDefault(); delete state.cantGet[b.dataset.cgback]; save(); rebuild(); render(); redraw(); toast('Back on your list'); return true; }
+    return false;
+  }
+  document.getElementById('shop-list').addEventListener('click', e => { cgClick(e, renderPlan); });
   document.getElementById('shop-list').addEventListener('change', e => {
     const id = e.target.dataset.got;
     if (!id) return;
@@ -2018,7 +2086,7 @@ var HH = (function(){
     const g = document.getElementById('grocery'), rows = groceryRows(), all = rows.flatMap(r => r[1]), left = all.filter(([id]) => !state.got[id]).length;
     g.innerHTML = `<div class="gbar"><b>${left ? left + ' to get' : all.length ? 'All done' : 'Nothing on the list'}</b><span class="row"><button class="btn sm" id="g-done">Done shopping</button><button class="btn sm ghost" id="g-close">Close</button></span></div>`
       + rows.map(([name, ids]) => `<h3>${esc(name)}</h3>` + [...ids].sort((a, b) => !!state.got[a[0]] - !!state.got[b[0]]).map(([id, amt]) =>
-        `<button class="gitem ${state.got[id] ? 'got' : ''}" data-gid="${id}" aria-pressed="${!!state.got[id]}"><span class="box">${state.got[id] ? '✓' : ''}</span><span>${esc(ITEM[id]?.n || id)}${amt ? `<small>${esc(amt)}</small>` : ''}</span></button>`).join('')).join('')
+        `<div class="grow"><button class="gitem ${state.got[id] ? 'got' : ''}" data-gid="${id}" aria-pressed="${!!state.got[id]}"><span class="box">${state.got[id] ? '✓' : ''}</span><span>${esc(ITEM[id]?.n || id)}${amt ? `<small>${esc(amt)}</small>` : ''}</span></button>${state.got[id] || name === 'For others' ? '' : `<button class="cgbtn" data-cgopen="${esc(id)}">Can't get it</button>`}</div>${cgOpen === id ? cgBoxHtml(id) : ''}`).join('')).join('')
       + (all.length ? '' : '<p class="empty">Plan some meals first, and the list fills in.</p>');
   }
   async function openGrocery() {
@@ -2028,6 +2096,7 @@ var HH = (function(){
   function closeGrocery() { if (location.hash === '#grocery') { try { history.replaceState(null, '', location.pathname); window.dispatchEvent(new Event('hashchange')); } catch (e) {} } document.getElementById('grocery').hidden = true; document.body.style.overflow = ''; try { wake && wake.release(); } catch (e) {} wake = null; render(); }
   document.getElementById('btn-grocery').addEventListener('click', openGrocery);
   document.getElementById('grocery').addEventListener('click', e => {
+    if (cgClick(e, renderGrocery)) return;
     const b = e.target.closest('[data-gid]');
     if (b) { const id = b.dataset.gid; if (state.got[id]) delete state.got[id]; else state.got[id] = 1; save(); renderGrocery(); return; }
     if (e.target.id === 'g-close') closeGrocery();
