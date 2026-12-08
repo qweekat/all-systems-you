@@ -380,7 +380,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     ['m_roastveg', 'Roasted vegetables', 'cooked', 0, '', 'r_roastveg'], ['m_lentil', 'Lentil soup', 'cooked', 0, '', 'r_lentil'],
     ['m_hbeggs', 'Hard-boiled eggs', 'cooked', 0, '', 'r_hbeggs'],
     ['beans', 'Canned beans', 'pantry', 0, 'black kidney pinto'], ['chickpeas', 'Canned chickpeas', 'pantry', 0, 'garbanzo'],
-    ['tomatocan', 'Canned tomatoes', 'pantry'], ['broth', 'Chicken broth', 'pantry', 0, 'stock'], ['grain', 'Quinoa or brown rice (dry)', 'pantry', 0, 'quinoa rice'],
+    ['tomatocan', 'Canned tomatoes', 'pantry'], ['broth', 'Chicken broth', 'pantry', 0, 'stock'], ['grain', 'Quinoa or brown rice (dry)', 'pantry', 0, 'quinoa rice'], ['wildrice', 'Wild rice (dry)', 'pantry'],
     ['nutbutter', 'Nut or seed butter', 'pantry'], ['hummus', 'Hummus', 'pantry'], ['nuts', 'Nuts', 'pantry', 0, 'walnuts'], ['tea', 'Herbal tea', 'pantry'],
     ['lentils', 'Lentils', 'pantry'], ['oats', 'Rolled oats', 'pantry'], ['pasta', 'Pasta or noodles', 'pantry'], ['tuna', 'Canned tuna or salmon', 'pantry', 0, 'sardines'],
     ['coconutmilk', 'Canned coconut milk', 'pantry'], ['salsa', 'Salsa', 'pantry'], ['seeds', 'Seeds (chia, flax, pumpkin)', 'pantry'],
@@ -401,7 +401,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   // What else counts as each item, so things you type in ("salmon", "kale", "black beans") count for the meals that use them.
   // [words that match, words that rule it out]. Plurals match too.
   const MATCH = {
-    brownrice: ['brown rice|wild rice|black rice|red rice', 'syrup|cake|cracker|flour|noodle'], whiterice: ['white rice|jasmine rice|basmati rice|sushi rice|arborio', 'brown|wild|black|red|vinegar|milk|noodle|cake|flour|paper|cracker|bran'],
+    wildrice: ['wild rice'], brownrice: ['brown rice|black rice|red rice', 'syrup|cake|cracker|flour|noodle'], whiterice: ['white rice|jasmine rice|basmati rice|sushi rice|arborio', 'brown|wild|black|red|vinegar|milk|noodle|cake|flour|paper|cracker|bran'],
     onion: ['onion|shallot|leek|scallion'], garlic: ['garlic', 'powder|salt'], carrots: ['carrot'], celery: ['celery', 'salt|seed'],
     zucchini: ['zucchini|courgette|yellow squash|summer squash'], spinach: ['spinach'], greens: ['kale|chard|collards?|bok choy|mustard greens|cooking greens'],
     tomato: ['tomato', 'canned|can|sauce|paste|crushed|diced|sun.?dried'], cucumber: ['cucumber'], sweetpotato: ['sweet potato|yam'],

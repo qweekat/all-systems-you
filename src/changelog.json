@@ -2,6 +2,13 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.33.2",
+   "date": "2026-12-08",
+   "items": [
+    "Wild rice is not rice: it has its own note in the blood sugar list (fine in a normal portion with protein) and its own pantry item, Wild rice (dry). Brown, black and red rice keep the small-portion flag."
+   ]
+  },
+  {
    "v": "0.33.1",
    "date": "2026-12-08",
    "items": [
