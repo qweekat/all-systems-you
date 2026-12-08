@@ -2,6 +2,14 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.32.2",
+   "date": "2026-12-08",
+   "items": [
+    "Low-mold Tier 1 list (rechecked against a naturopath's quote of Break the Mold): sweet potato and yam are now avoid with all potatoes. The swap suggestion is beets or a small portion of winter squash. The blood sugar list no longer marks sweet potato as fine, so it can't hide the mold flag.",
+    "Low-mold Tier 2 list: yogurt is out as a fermented food, nuts you crack from the shell are fine, mass-produced cocoa and most coffee are out, cream cheese and feta are \"check first\", and beets and jicama are small portions. Beans and chickpeas aren't on either list."
+   ]
+  },
+  {
    "v": "0.32.1",
    "date": "2026-12-03",
    "items": [

@@ -247,7 +247,7 @@ footer a, .lede a { color: var(--accent); }
   // [level, pattern, label, why]. Kept general on purpose: personal allergies and limits go in "Foods to flag".
   const STARTER_PACKS = {
     blood_sugar: { name: 'Blood sugar (draft)', rules: [
-      ['ok', 'sweet potato(?:es)?|blood sugars?|sugar[- ]free|no added sugar|unsweetened', '', ''],
+      ['ok', 'blood sugars?|sugar[- ]free|no added sugar|unsweetened', '', ''],
       ['avoid', '(?<!baking |club )sodas?(?! water)|soft drinks?|sweet tea|energy drinks?|sports drinks?|colas?|lemonade', 'Sweetened drinks', 'Raise blood sugar fast. Water, sparkling water, or unsweetened tea instead.', ['cdc-drinks']],
       ['limit', 'juices?|smoothies?', 'Juice', 'Fruit without its fiber raises blood sugar fast. Whole fruit instead.', ['cdc-drinks']],
       ['limit', 'brown sugar|cane sugar|coconut sugar|powdered sugar|sugar|honey|maple(?: syrup)?|molasses|corn syrup|agave(?: syrup| nectar)?|candy|candies|syrup|frosting|icing|jam|jelly|caramel|dessert|ice cream|sorbet|cookies?|cakes?|pastr(?:y|ies)|donuts?|doughnuts?|brownies?', 'Sweets and sugar', 'Small amounts, with a meal, not on their own.', ['cdc-carbs']],
@@ -256,7 +256,7 @@ footer a, .lede a { color: var(--accent); }
       ['note', 'alcohol|wine|beer|liquor|vodka|whiske?y|rum|tequila|cocktails?', 'Alcohol', 'Can cause low blood sugar with some diabetes medicines, especially on an empty stomach.', ['cdc-carbs']],
     ] },
     low_mold: { name: 'Low-mold, Tier 1 (draft)', rules: [
-      ['ok', 'cream cheese|fresh mozzarella|black pepper', '', ''],
+      ['ok', 'fresh mozzarella|black pepper', '', ''],
       ['avoid', 'mushrooms?|shiitakes?|portobellos?|cremini|morels?|chanterelles?', 'Mushrooms', 'Fungi. Most low-mold diets leave them out.', ['break-the-mold']],
       ['avoid', 'yeast|nutritional yeast|brewer\'?s yeast', 'Yeast', 'Common on low-mold diets\' avoid lists.', ['break-the-mold']],
       ['avoid', 'vinegar|balsamic|vinaigrettes?|ketchup|bbq sauce|barbecue sauce|hot sauce|sriracha|worcestershire', 'Vinegar', 'Fermented. Most bottled sauces contain it. Citrus juice adds tang instead.', ['break-the-mold']],
@@ -270,20 +270,24 @@ footer a, .lede a { color: var(--accent); }
       ['ask', 'miso|tempeh|natto|soy sauce|tamari|fish sauce|kefir|sour cream|buttermilk', 'Fermented foods', 'Some low-mold plans allow these later. Check your own plan.', ['break-the-mold']],
       ['avoid', 'brown sugar|cane sugar|coconut sugar|powdered sugar|sugar|honey|maple syrup|molasses|corn syrup|candy|candies|syrup|frosting|icing|jam|jelly|caramel|dessert|ice cream|sorbet|(?<!baking |club )sodas?(?! water)|sweetened', 'Sweets and sweetened drinks', 'Break the Mold Tier 1 avoids sweets and anything sweetened.', ['break-the-mold']],
       ['avoid', 'bread|breadcrumbs|bagels?|rolls?|buns?|pizza|baked goods|pastr(?:y|ies)|muffins?|cakes?|cookies?|croissants?|biscuits?|donuts?|doughnuts?|white rice|crackers?|pretzels?', 'Leavened bread, baked goods and simple carbs', 'Break the Mold Tier 1.', ['break-the-mold']],
-      ['avoid', '(?<!sweet )potato(?:es)?|french fries|fries|potato chips', 'Potatoes', 'Break the Mold Tier 1. Sweet potato instead.', ['break-the-mold']],
+      ['avoid', 'potato(?:es)?|sweet potato(?:es)?|yams?|french fries|fries|potato chips', 'Potatoes, sweet potato included', 'Break the Mold Tier 1 avoids all potatoes, sweet potato and yam included. Beets or a small portion of winter squash instead.', ['break-the-mold']],
       ['avoid', 'grapes?|cantaloupes?', 'Grapes and cantaloupe', 'Break the Mold Tier 1.', ['break-the-mold']],
       ['avoid', 'fruit juices?|juices?|black tea|oolong', 'Juice and fermented teas', 'Break the Mold avoids fruit juice and fermented (black and oolong) teas.', ['break-the-mold']],
     ] },
     mold_tier2: { name: 'Low-mold, Tier 2 (stricter, draft)', rules: [
-      ['ok', 'plain yogh?urts?|yogh?urts?', '', ''],
+      ['ok', '(?:walnuts?|pecans?|hazelnuts?|nuts) in (?:the )?shell|in[- ]shell (?:walnuts?|pecans?|hazelnuts?|nuts)', '', ''],
       ['ask', 'lemon juice|lime juice|lemons?|limes?', 'Lemon or lime', 'Tier 2 cuts all fruit. The summary does not say whether a squeeze for flavor is OK. Ask your provider.', ['break-the-mold']],
       ['avoid', 'fruits?|apples?|bananas?|berr(?:y|ies)|raspberr(?:y|ies)|blackberr(?:y|ies)|blueberr(?:y|ies)|strawberr(?:y|ies)|kiwis?|persimmons?|oranges?|mangos?|mangoes|pears?|cherr(?:y|ies)|melons?|plums?|peach(?:es)?|apricots?|pineapples?|cranberr(?:y|ies)|grapefruits?|grapes?', 'All fruit', 'Break the Mold Tier 2.', ['break-the-mold']],
-      ['avoid', 'sweet potato(?:es)?|yams?|winter squash|butternut|acorn squash|kabocha|delicata|pumpkins?|beets?|green peas|english peas|garden peas|parsnips?|plantains?|corn', 'Starchy vegetables', 'Break the Mold Tier 2.', ['break-the-mold']],
+      ['avoid', 'sweet potato(?:es)?|yams?|winter squash|butternut|acorn squash|kabocha|delicata|pumpkins?|green peas|english peas|garden peas|parsnips?|plantains?|corn', 'Starchy vegetables', 'Break the Mold Tier 2.', ['break-the-mold']],
       ['avoid', 'quinoa|buckwheat|groats|kasha|rice|oats?|oatmeal|granola|millet|amaranth|sorghum|teff|barley|wheat|grains?|pasta|noodles?|flour|cereal|tortillas?', 'All grains', 'Break the Mold Tier 2, quinoa and buckwheat included.', ['break-the-mold']],
-      ['avoid', 'fermented|kimchi|sauerkraut|miso|tempeh|natto|kefir|kombucha', 'Fermented foods', 'Break the Mold Tier 2.', ['break-the-mold']],
-      ['avoid', 'walnuts?|pecans?|cashews?|hazelnuts?|macadamias?|almonds?|pine nuts?|nuts', 'Shelled nuts', 'Break the Mold Tier 2.', ['break-the-mold']],
+      ['avoid', 'fermented|kimchi|sauerkraut|miso|tempeh|natto|kefir|kombucha|yogh?urts?', 'Fermented foods, yogurt included', 'Break the Mold Tier 2.', ['break-the-mold']],
+      ['ask', 'cream cheese|feta', 'Cream cheese and feta', 'Cultured cheeses. Tier 2 drops fermented foods, so check your own plan.', ['break-the-mold']],
+      ['limit', 'beets?|jicama', 'Beets and jicama', 'Starchy. Keep to small portions on Tier 2.', ['break-the-mold']],
+      ['avoid', 'cocoa(?: powder)?|cacao|chocolate', 'Mass-produced cocoa and chocolate', 'Break the Mold Tier 2.', ['break-the-mold']],
+      ['avoid', 'coffee|espresso|lattes?|cappuccinos?', 'Coffee', 'Break the Mold Tier 2 drops most coffee. Green tea is fine.', ['break-the-mold']],
+      ['avoid', 'walnuts?|pecans?|cashews?|hazelnuts?|macadamias?|almonds?|pine nuts?|nuts', 'Shelled nuts', 'Break the Mold Tier 2. Nuts you crack from the shell yourself are fine.', ['break-the-mold']],
       ['avoid', 'ketchup|bbq sauce|barbecue sauce|relish|mustard|hot sauce|salad dressings?|dressings?|chutney|teriyaki|sweet chili sauce', 'Vinegar or sugar condiments', 'Break the Mold Tier 2.', ['break-the-mold']],
-      ['avoid', 'sour cream|buttermilk|cr[eè]me fra[iî]che', 'Soured milk products', 'Break the Mold Tier 2. Plain yogurt is fine.', ['break-the-mold']],
+      ['avoid', 'sour cream|buttermilk|cr[eè]me fra[iî]che', 'Soured milk products', 'Break the Mold Tier 2.', ['break-the-mold']],
     ] },
     gluten_free: { name: 'Gluten-free (draft)', rules: [
       ['ok', 'gluten[- ]free|buckwheat', '', ''],
