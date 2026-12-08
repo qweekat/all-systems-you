@@ -2,6 +2,13 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.32.5",
+   "date": "2026-12-08",
+   "items": [
+    "Low-mold Tier 1: sourdough and other naturally leavened breads are flagged with leavened bread, sprouted ones included."
+   ]
+  },
+  {
    "v": "0.32.4",
    "date": "2026-12-08",
    "items": [
