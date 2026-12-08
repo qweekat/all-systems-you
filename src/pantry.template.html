@@ -389,6 +389,13 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     ['cumin', 'Cumin', 'spice', 0, '', '', 1], ['oregano', 'Oregano', 'spice', 0, '', '', 1], ['thyme', 'Thyme', 'spice', 0, '', '', 1], ['bay', 'Bay leaves', 'spice', 0, '', '', 1],
     ['paprika', 'Paprika', 'spice', 0, '', '', 1], ['chilipowder', 'Chili powder', 'spice', 0, '', '', 1], ['cinnamon', 'Cinnamon', 'spice', 0, '', '', 1],
     ['soysauce', 'Soy sauce or tamari', 'spice', 0, 'coconut aminos', '', 1], ['vinegar', 'Vinegar', 'spice', 0, '', '', 1],
+    // More everyday foods, many from the Break the Mold eat list (Dr. Jill Crista, 2018), so they can be ticked.
+    ['beets', 'Beets', 'produce'], ['asparagus', 'Asparagus', 'produce'], ['artichoke', 'Artichokes or artichoke hearts', 'produce'], ['radishes', 'Radishes', 'produce'],
+    ['bitter', 'Bitter greens (dandelion, endive, arugula, watercress)', 'produce', 0, 'dandelion endive escarole arugula watercress radicchio'], ['kale', 'Kale', 'produce'], ['brussels', 'Brussels sprouts', 'produce'],
+    ['leeks', 'Leeks', 'produce'], ['scallions', 'Scallions or chives', 'produce', 0, 'green onions chives'], ['shallots', 'Shallots', 'produce'], ['summersquash', 'Yellow summer squash', 'produce'],
+    ['liver', 'Beef or chicken liver (organic)', 'meat', 0, 'liver'], ['sardines', 'Sardines', 'meat'], ['lamb', 'Lamb', 'meat'],
+    ['olives', 'Olives in brine', 'pantry'], ['inshellnuts', 'Nuts in the shell', 'pantry', 0, 'walnuts in the shell pecans in the shell'], ['greentea', 'Green tea', 'pantry'], ['bitterchoc', 'Unsweetened bitter chocolate', 'pantry', 0, 'bitter chocolate'],
+    ['rosemary', 'Rosemary', 'spice', 0, '', '', 1], ['sage', 'Sage', 'spice', 0, '', '', 1], ['basil', 'Basil', 'spice', 0, '', '', 1], ['cloves', 'Cloves', 'spice', 0, '', '', 1], ['turmeric', 'Turmeric', 'spice', 0, '', '', 1],
     ['rice', 'Rice', 'others'], ['bread', 'Bread', 'others'],
   ].map(([id, n, c, local = 0, alias = '', make = '', staple = 0]) => ({ id, n, c, local: !!local, alias, make, staple: !!staple }));
   // What else counts as each item, so things you type in ("salmon", "kale", "black beans") count for the meals that use them.

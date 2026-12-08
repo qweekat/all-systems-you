@@ -203,10 +203,10 @@ function liteSetWhenHtml(){
    ticked in your pantry that fit your food rules (the Pantry page writes the ones that don't).
    Grains (quinoa, buckwheat) are suggested for dinner; anything else can go with any meal. */
 const ECK_GROUP = {
-  veg: "chard spinach zucchini cucumber snappeas asparagus artichoke leeks beets butternut acorn piepumpkin pumpkincan mesclun edamame m_roastveg",
-  prot: "chicken bison lamb sablefish trout salmoncan sardines steak beefcheek soupbones m_shredded m_bison m_patties m_meatballs m_barbacoa m_chickenstew m_lambstew peaprotein edamame eggs driedbeans blackbeans chickpeas m_beans",
+  veg: "chard spinach zucchini cucumber snappeas asparagus artichoke leeks beets butternut acorn piepumpkin pumpkincan mesclun edamame m_roastveg romaine dandelion endive radicchio microgreens yellowsquash chayote okra scallions chives shallots redonion tomato tomatillo jicama artichokefresh delicata kabocha nopales purslane",
+  prot: "chicken bison lamb sablefish trout salmoncan sardines steak beefcheek soupbones m_shredded m_bison m_patties m_meatballs m_barbacoa m_chickenstew m_lambstew peaprotein edamame eggs driedbeans blackbeans chickpeas m_beans beefliver chickenliver groundbeef beefstew elk groundlamb duck salmon cod mackerel anchovies tuna tofu cranberrybeans adzuki",
   /* Beans and lentils count as protein too (about 7 g per ½ cup), as well as fiber. */
-  fib: "driedbeans blackbeans chickpeas m_beans quinoa m_quinoa buckwheat m_buckwheat chia m_chiajam psyllium flax pacha sesame sunflower pepitas walnuts raspberries kiwi m_lambstew"
+  fib: "driedbeans blackbeans chickpeas m_beans quinoa m_quinoa buckwheat m_buckwheat chia m_chiajam psyllium flax pacha sesame sunflower pepitas walnuts raspberries kiwi m_lambstew cranberrybeans adzuki millet amaranth teff gfoats hemp pecansshell walnutsshell hazelnutsshell blueberries blackberries strawberries cacaonibs"
 };
 /* Mixed dishes count toward more than one group. */
 const ECK_ALSO = { m_chickenstew: ["veg"], m_lambstew: ["veg"], m_bison: ["veg"] };
@@ -239,7 +239,12 @@ const ECK_FIBER_ID = { driedbeans:7, m_beans:7, blackbeans:7.5, chickpeas:6, qui
   chia:4, m_chiajam:4, psyllium:5, flax:2, pacha:2, sesame:1, sunflower:3, pepitas:1.7, walnuts:2, raspberries:4, kiwi:2, persimmon:6,
   artichoke:3, spinach:2, chard:1.8, zucchini:1, cucumber:0.5, snappeas:1.3, asparagus:1.8, leeks:0.5, onion:1, beets:1.7, butternut:3.4,
   acorn:4.5, piepumpkin:3, pumpkincan:3.5, sweetpotato:3.3, m_roastveg:3, edamame:4, mesclun:1, m_chickenstew:4, m_lambstew:6, m_bison:1,
-  inulin:3, chickpeaflour:2.5, buckwheatflour:3, peaprotein:0 };
+  inulin:3, chickpeaflour:2.5,
+  romaine:1, dandelion:1.9, endive:1.6, radicchio:0.4, microgreens:0.5, yellowsquash:1.2, chayote:2.2, okra:2, scallions:0.5, chives:0.1,
+  shallots:0.5, redonion:1, tomato:1.2, tomatillo:1.3, jicama:3, artichokefresh:7, delicata:2.5, kabocha:2.5, nopales:2, purslane:0.4,
+  cranberrybeans:7.5, adzuki:8, millet:1.1, amaranth:2.6, teff:3.5, gfoats:4, hemp:1, pecansshell:2.7, walnutsshell:2, hazelnutsshell:2.7,
+  blueberries:1.8, blackberries:4, strawberries:1.5, cherries:1.5, orange:3, mango:1.5, papaya:1.4, plums:1, apricots:1, figs:1.5,
+  watermelon:0.5, honeydew:0.7, banana:1.5, cacaonibs:4.5, bitterchoc:3, buckwheatflour:3, peaprotein:0 };
 const ECK_FIBER_WORD = { bean:7, lentil:7.8, chickpea:6, garbanzo:6, chia:4, flax:2, flaxseed:2, psyllium:5, quinoa:2.6, buckwheat:2.3, seed:2, berry:4, berri:4,
   kiwi:2, pacha:2, spinach:2, chard:1.8, kale:1.3, collard:2.6, zucchini:1, squash:3.4, cucumber:0.5, broccoli:2.6, cauliflower:1.4, cabbage:1,
   "bok choy":1, asparagu:1.8, lettuce:0.5, arugula:0.3, celery:0.8, leek:0.5, beet:1.7, mushroom:0.9, okra:2, brussel:2, "green bean":2, "snap pea":1.3,

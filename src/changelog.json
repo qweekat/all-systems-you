@@ -2,6 +2,14 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.33.0",
+   "date": "2026-12-08",
+   "items": [
+    "Pantry: more foods to tick, many from the Break the Mold eat list (beets, asparagus, artichokes, radishes, bitter greens, kale, leeks, scallions and chives, summer squash, liver, sardines, lamb, olives, nuts in the shell, green tea, unsweetened bitter chocolate, rosemary, sage, basil, cloves, turmeric). Your food lists still flag any that don't fit you.",
+    "How today is going counts more foods (more greens, squash, beans, grains, liver and fish)."
+   ]
+  },
+  {
    "v": "0.32.5",
    "date": "2026-12-08",
    "items": [
