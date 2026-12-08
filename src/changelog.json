@@ -2,6 +2,13 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.32.4",
+   "date": "2026-12-08",
+   "items": [
+    "Low-mold lists, checked against the author's own Break the Mold companion PDF (2018): sweet potato is fine on Tier 1 again (Tier 2 drops it as starchy). Unsweetened bitter chocolate is fine; sweetened chocolate is flagged with sweets. Coffee moved from Tier 2 to a Tier 1 \"check first\" (the book avoids moldy coffee)."
+   ]
+  },
+  {
    "v": "0.32.3",
    "date": "2026-12-08",
    "items": [
