@@ -2,6 +2,13 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.32.3",
+   "date": "2026-12-08",
+   "items": [
+    "Low-mold lists, checked against the Break the Mold clinic handout: on Tier 2, plain yogurt is fine again and cocoa is \"check first\" (the handout counts bitter chocolate as a helpful bitter). Tier 1 now flags bee propolis and psilocybin, and marks S. boulardii \"check first\"."
+   ]
+  },
+  {
    "v": "0.32.2",
    "date": "2026-12-08",
    "items": [
