@@ -396,11 +396,12 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     ['liver', 'Beef or chicken liver (organic)', 'meat', 0, 'liver'], ['sardines', 'Sardines', 'meat'], ['lamb', 'Lamb', 'meat'],
     ['olives', 'Olives in brine', 'pantry'], ['inshellnuts', 'Nuts in the shell', 'pantry', 0, 'walnuts in the shell pecans in the shell'], ['greentea', 'Green tea', 'pantry'], ['bitterchoc', 'Unsweetened bitter chocolate', 'pantry', 0, 'bitter chocolate'],
     ['rosemary', 'Rosemary', 'spice', 0, '', '', 1], ['sage', 'Sage', 'spice', 0, '', '', 1], ['basil', 'Basil', 'spice', 0, '', '', 1], ['cloves', 'Cloves', 'spice', 0, '', '', 1], ['turmeric', 'Turmeric', 'spice', 0, '', '', 1],
-    ['rice', 'Rice', 'others'], ['bread', 'Bread', 'others'],
+    ['brownrice', 'Brown rice', 'others'], ['whiterice', 'White rice', 'others'], ['bread', 'Bread', 'others'],
   ].map(([id, n, c, local = 0, alias = '', make = '', staple = 0]) => ({ id, n, c, local: !!local, alias, make, staple: !!staple }));
   // What else counts as each item, so things you type in ("salmon", "kale", "black beans") count for the meals that use them.
   // [words that match, words that rule it out]. Plurals match too.
   const MATCH = {
+    brownrice: ['brown rice|wild rice|black rice|red rice', 'syrup|cake|cracker|flour|noodle'], whiterice: ['white rice|jasmine rice|basmati rice|sushi rice|arborio', 'brown|wild|black|red|vinegar|milk|noodle|cake|flour|paper|cracker|bran'],
     onion: ['onion|shallot|leek|scallion'], garlic: ['garlic', 'powder|salt'], carrots: ['carrot'], celery: ['celery', 'salt|seed'],
     zucchini: ['zucchini|courgette|yellow squash|summer squash'], spinach: ['spinach'], greens: ['kale|chard|collards?|bok choy|mustard greens|cooking greens'],
     tomato: ['tomato', 'canned|can|sauce|paste|crushed|diced|sun.?dried'], cucumber: ['cucumber'], sweetpotato: ['sweet potato|yam'],
@@ -484,16 +485,16 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       ings: [['m_soup', '2 bowls'], ['bread', '1 slice each', 'others']],
       plate: [['chicken', 1], ['spinachc', 1], ['onion', 0.5]],
       steps: 'Reheat the soup.' },
-    { id: 'd_chili', n: 'Turkey and bean chili night (sample)', t: 'dinner', makes: 'reheat 10 min', shared: 1, others: 'rice',
-      ings: [['m_chili', '2 bowls'], ['yogurt', 'a spoon', 'opt'], ['rice', '1 cup cooked', 'others']],
+    { id: 'd_chili', n: 'Turkey and bean chili night (sample)', t: 'dinner', makes: 'reheat 10 min', shared: 1, others: 'brown or white rice',
+      ings: [['m_chili', '2 bowls'], ['yogurt', 'a spoon', 'opt'], [['brownrice', 'whiterice'], '1 cup cooked', 'others']],
       plate: [['beef', 1], ['blackbeans', 1], ['tomato', 1]],
       steps: 'Reheat the chili. A spoon of plain yogurt on top if you like.' },
-    { id: 'd_plate', n: 'Shredded chicken plate (sample)', t: 'dinner', makes: 'warm 5 min', shared: 1, others: 'rice',
-      ings: [['m_shredded', '8 oz'], ['m_roastveg', '1 cup'], ['spinach', 'handful', 'opt'], ['rice', '1 cup cooked', 'others']],
+    { id: 'd_plate', n: 'Shredded chicken plate (sample)', t: 'dinner', makes: 'warm 5 min', shared: 1, others: 'brown or white rice',
+      ings: [['m_shredded', '8 oz'], ['m_roastveg', '1 cup'], ['spinach', 'handful', 'opt'], [['brownrice', 'whiterice'], '1 cup cooked', 'others']],
       plate: [['chicken', 1], ['sweetpotato', 0.5], ['zucchini', 1]],
       steps: 'Warm the chicken in a pan with a splash of broth. Plate with the roasted vegetables.' },
-    { id: 'd_fish', n: 'Sheet-pan fish and vegetables (sample)', t: 'dinner', makes: 'oven · 35 min', shared: 1, others: 'rice',
-      ings: [['fish', '2 fillets'], [['zucchini', 'butternut', 'broccoli', 'greenbeans', 'cauliflower'], '2 cups sliced'], ['lemon', '1/2'], ['oliveoil', '2 tsp'], ['rice', '1 cup cooked', 'others']],
+    { id: 'd_fish', n: 'Sheet-pan fish and vegetables (sample)', t: 'dinner', makes: 'oven · 35 min', shared: 1, others: 'brown or white rice',
+      ings: [['fish', '2 fillets'], [['zucchini', 'butternut', 'broccoli', 'greenbeans', 'cauliflower'], '2 cups sliced'], ['lemon', '1/2'], ['oliveoil', '2 tsp'], [['brownrice', 'whiterice'], '1 cup cooked', 'others']],
       plate: [['cod', 1], ['zucchini', 1], ['oliveoil', 1]],
       steps: 'Roast the vegetables at 400 °F for 20 min. Add the fish and bake 10 to 12 min more. Finish with lemon.' },
 
@@ -571,8 +572,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       steps: 'Layer it all in a bowl.' },
 
     // Dinner
-    { id: 'd_stirfry', n: 'Stir-fry with vegetables (sample)', t: 'dinner', makes: '20 min', shared: 1, others: 'rice',
-      ings: [[['chicken', 'tofu', 'beef', 'pork'], '1 lb'], [['broccoli', 'frozenveg', 'bellpepper', 'cabbage', 'greenbeans', 'mushrooms'], '4 cups'], ['garlic', '2 cloves'], ['soysauce', '2 tbsp'], ['oliveoil', '1 tbsp'], [['m_grain', 'grain'], '1/2 cup each', 'opt'], ['rice', '1 cup cooked', 'others']],
+    { id: 'd_stirfry', n: 'Stir-fry with vegetables (sample)', t: 'dinner', makes: '20 min', shared: 1, others: 'brown or white rice',
+      ings: [[['chicken', 'tofu', 'beef', 'pork'], '1 lb'], [['broccoli', 'frozenveg', 'bellpepper', 'cabbage', 'greenbeans', 'mushrooms'], '4 cups'], ['garlic', '2 cloves'], ['soysauce', '2 tbsp'], ['oliveoil', '1 tbsp'], [['m_grain', 'grain'], '1/2 cup each', 'opt'], [['brownrice', 'whiterice'], '1 cup cooked', 'others']],
       plate: [['chicken', 1], ['snappeas', 1], ['oliveoil', 1]],
       steps: 'Sear the sliced protein in a hot pan, set aside. Stir-fry the vegetables and garlic 4 to 5 min, return the protein, add soy sauce.' },
     { id: 'd_tacos', n: 'Taco night (sample)', t: 'dinner', makes: '20 min', shared: 1,
@@ -583,8 +584,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       ings: [['m_lentil', '2 bowls'], ['spinach', 'handful', 'opt'], ['bread', '1 slice each', 'others']],
       plate: [['blackbeans', 1], ['onion', 0.5], ['tomato', 1]],
       steps: 'Reheat the soup and stir in a handful of spinach.' },
-    { id: 'd_curry', n: 'Vegetable and chickpea curry (sample)', t: 'dinner', makes: '30 min', shared: 1, others: 'rice',
-      ings: [[['chickpeas', 'lentils', 'beans', 'tofu'], '1 can'], [['coconutmilk', 'tomatocan'], '1 can'], ['onion', '1'], ['garlic', '2 cloves'], [['cauliflower', 'sweetpotato', 'spinach', 'frozenveg', 'zucchini'], '3 cups'], ['cumin', '2 tsp'], ['oliveoil', '1 tbsp'], ['rice', '1 cup cooked', 'others']],
+    { id: 'd_curry', n: 'Vegetable and chickpea curry (sample)', t: 'dinner', makes: '30 min', shared: 1, others: 'brown or white rice',
+      ings: [[['chickpeas', 'lentils', 'beans', 'tofu'], '1 can'], [['coconutmilk', 'tomatocan'], '1 can'], ['onion', '1'], ['garlic', '2 cloves'], [['cauliflower', 'sweetpotato', 'spinach', 'frozenveg', 'zucchini'], '3 cups'], ['cumin', '2 tsp'], ['oliveoil', '1 tbsp'], [['brownrice', 'whiterice'], '1 cup cooked', 'others']],
       plate: [['chickpeas', 1], ['spinachc', 1], ['onion', 0.5]],
       steps: 'Soften onion and garlic in the oil with the cumin. Add the vegetables, chickpeas and coconut milk or tomatoes. Simmer 20 min.' },
     { id: 'd_pasta', n: 'Pasta with meat or bean sauce (sample)', t: 'dinner', makes: '30 min', shared: 1,
@@ -600,7 +601,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       plate: [['spinachc', 1], ['onion', 0.5], ['oliveoil', 1]],
       steps: 'Soften the vegetables in an oven-safe pan, pour in the beaten eggs and cook until the edges set. Finish under the broiler 3 to 4 min.' },
     { id: 'd_friedrice', n: 'Vegetable fried rice (sample)', t: 'dinner', makes: '15 min with a cooked grain', shared: 1,
-      ings: [[['m_grain', 'grain', 'rice'], '3 cups cooked'], ['eggs', '2'], [['frozenveg', 'peas', 'carrots', 'cabbage', 'broccoli'], '2 cups'], ['garlic', '2 cloves'], ['soysauce', '2 tbsp'], ['oliveoil', '1 tbsp'], [['m_shredded', 'tofu'], '1 cup', 'opt']],
+      ings: [[['m_grain', 'grain', 'brownrice', 'whiterice'], '3 cups cooked'], ['eggs', '2'], [['frozenveg', 'peas', 'carrots', 'cabbage', 'broccoli'], '2 cups'], ['garlic', '2 cloves'], ['soysauce', '2 tbsp'], ['oliveoil', '1 tbsp'], [['m_shredded', 'tofu'], '1 cup', 'opt']],
       plate: [['brownrice', 2], ['peas', 1], ['oliveoil', 1]],
       steps: 'Stir-fry the vegetables and garlic, push aside and scramble the eggs, then add the cold grain and soy sauce and fry until hot.' },
     { id: 'd_beansoup', n: 'White bean and greens soup (sample)', t: 'dinner', makes: '30 min', shared: 1, others: 'bread',
@@ -611,8 +612,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       ings: [[['potato', 'sweetpotato'], '1 each'], [['m_chili', 'beans', 'broccoli', 'm_shredded'], '1 cup each'], [['cheese', 'yogurt'], 'to top', 'opt'], ['herbs', 'to top', 'opt']],
       plate: [['sweetpotato', 1], ['blackbeans', 1]],
       steps: 'Bake the potatoes at 400 °F for 45 to 50 min. Split and fill.' },
-    { id: 'd_pork', n: 'Pork chops with green beans (sample)', t: 'dinner', makes: '25 min', shared: 1, others: 'rice',
-      ings: [[['pork', 'chicken'], '1 lb'], [['greenbeans', 'broccoli', 'm_roastveg', 'frozenveg'], '3 cups'], ['garlic', '2 cloves'], [['thyme', 'oregano'], '1 tsp'], ['oliveoil', '1 tbsp'], ['rice', '1 cup cooked', 'others']],
+    { id: 'd_pork', n: 'Pork chops with green beans (sample)', t: 'dinner', makes: '25 min', shared: 1, others: 'brown or white rice',
+      ings: [[['pork', 'chicken'], '1 lb'], [['greenbeans', 'broccoli', 'm_roastveg', 'frozenveg'], '3 cups'], ['garlic', '2 cloves'], [['thyme', 'oregano'], '1 tsp'], ['oliveoil', '1 tbsp'], [['brownrice', 'whiterice'], '1 cup cooked', 'others']],
       plate: [['beef', 1], ['zucchini', 1], ['oliveoil', 1]],
       steps: 'Season and sear the chops 4 to 5 min a side. Cook the vegetables with garlic in the same pan.' },
     { id: 'd_salmonbowl', n: 'Fish and grain bowl (sample)', t: 'dinner', makes: '20 min', shared: 1,
@@ -640,6 +641,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   let state = {};
   try { state = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
   state = Object.assign({ pantry: {}, custom: [], plan: {}, mine: [], tab: 'pantry', filter: 'all', got: {}, days: 7 }, state);
+  // 0.33.1: "Rice" split into brown and white. Plain rice is almost always white.
+  if (state.pantry.rice) { state.pantry.whiterice = state.pantry.whiterice || state.pantry.rice; delete state.pantry.rice; }
   // Items ticked in the app's setup guide wait in its saved data until this page opens.
   try {
     const pk = ((JSON.parse(localStorage.getItem('dailyhelper.v1') || 'null') || {}).setup || {}).pantry;
@@ -676,7 +679,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     const via = {};
     for (const c of state.custom) if (state.pantry[c.id]) for (const id of matchIds(c.n)) (via[id] = via[id] || []).push(c.n);
     // "For others" rice counts as your own grain too.
-    if (state.pantry.rice) (via.grain = via.grain || []).push(ITEM.rice.n);
+    for (const rid of ['brownrice', 'whiterice']) if (state.pantry[rid]) (via.grain = via.grain || []).push(ITEM[rid].n);
     return (memo = { via, hits: {} });
   }
   const has = id => !!state.pantry[id] || !!getMemo().via[id];
@@ -950,7 +953,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
         ${cid === 'cooked' ? '<p class="small muted">Tick what\'s in your freezer or fridge after a cook day. Untick it when the last bag is gone.</p>' : ''}
         ${cid === 'others' ? '<p class="small muted">Only for other people\'s plates, not yours.</p>' : ''}
         <div class="checks">${items.map(i => {
-          const w = i.custom ? warnFor(i.n + ' ' + (i.label?.ingredients || '')) : null, wOff = w && (state.warnOff || {})[i.id] === w.text;
+          const w = (i.custom || i.c === 'others') ? warnFor(i.n + ' ' + (i.label?.ingredients || '')) : null, wOff = w && (state.warnOff || {})[i.id] === w.text;
           const cov = coveredBy(i.id), as = i.custom ? matchIds(i.n).map(id => ITEM[id] && ITEM[id].n).filter(Boolean) : [];
           return `<label><input type="checkbox" data-item="${i.id}" ${state.pantry[i.id] ? 'checked' : ''}><span>${esc(i.n)}${localNow(i) ? ' <span class="loc">local now</span>' : ''}
             ${cov ? `<br><span class="small muted">Covered by ${esc(cov.join(', '))}</span>` : ''}${!i.custom ? labelLine(i.label) : ''}
@@ -1278,6 +1281,12 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     return [...by].sort((a, b) => ORDER.indexOf(a[1].lvl) - ORDER.indexOf(b[1].lvl)).map(([label, x]) =>
       `<p class="need small"><span class="pill ${x.lvl === 'avoid' ? 'avoid' : 'limit'}">${name[x.lvl] || x.lvl}</span> <b>${esc(label)}</b> (${esc([...x.words].join(', '))})${x.why ? `. <span class="muted">${esc(x.why)}</span>` : ''}</p>`).join('');
   }
+  // Other people's foods stay out of your counts, but if your rules flag them, say so: they are not for your plate.
+  function othersFlagHtml(text) {
+    const seen = new Set();
+    return scan(String(text)).filter(x => x.rule.level !== 'note' && !seen.has(x.rule.label) && seen.add(x.rule.label))
+      .map(x => ` <span class="pill ${x.rule.level}" title="${esc(x.rule.why)}">for you: ${esc(LEVELS[x.rule.level] || x.rule.level)}, ${esc(x.rule.label)}</span>`).join('');
+  }
   function mealCard(r) {
     const nd = needs(r), fit = recipeHits(r);
     const hard = hardBuy(nd), nBuy = hard.length;
@@ -1306,7 +1315,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     const ingList = r.ings.map(e => {
       const ok = okIds(e).some(has);
       const names = idsOf(e).map(id => ITEM[id]?.n || id).join(' or ');
-      const tag = e[2] === 'opt' ? ' <span class="muted">(optional)</span>' : e[2] === 'others' ? ' <span class="muted">(others)</span>' : '';
+      const tag = e[2] === 'opt' ? ' <span class="muted">(optional)</span>' : e[2] === 'others' ? ' <span class="muted">(others)</span>' + othersFlagHtml(names) : '';
       return `<li class="${ok ? 'have' : 'miss'}">${ok ? '✓' : '○'} ${esc(names)}, ${esc(e[1])}${tag}</li>`;
     }).join('');
     const inPlan = state.plan[r.id] || 0;

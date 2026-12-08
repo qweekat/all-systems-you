@@ -2,6 +2,14 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.33.1",
+   "date": "2026-12-08",
+   "items": [
+    "Blood sugar list: rice is flagged. Plain rice (usually white), white, jasmine and basmati rice, risotto and rice noodles are flagged as fast starch; brown, wild and black rice get a small-portion note. Rice bran and rice vinegar are not caught by it.",
+    "Pantry: Rice is two items for other people's plates, Brown rice and White rice, each with its own flag dot from your rules. Sample recipes say brown or white rice, and a flagged food on someone else's plate shows what it means for you. If you had Rice ticked, it moved to White rice."
+   ]
+  },
+  {
    "v": "0.33.0",
    "date": "2026-12-08",
    "items": [
