@@ -229,6 +229,7 @@ function setupBody(id){
     <div class="su-grid">
       ${suCk(`data-pbool="checkin"`, S.checkin, "Evening check-in", "A short \"how did today go\" about 30 minutes before bed. It helps you spot patterns.")}
       ${[["b","breakfast"],["l","lunch"],["d","dinner"]].map(([k,n])=>suCk(`data-rhw="${k}"`, !!(Rh.walkAfter||{})[k], (Number(Rh.walkMin)||10)+"-minute walk after "+n)).join("")}
+      ${suCk(`data-rhb="bmCheck"`, !!Rh.bmCheck, "Bowel movements", "A section on Lite and Today: one tap each time you go, on how it was (hard, well-formed, soft, loose, watery).")}
     </div>
     ${S.waterMode==="weight"?"":`<label style="max-width:16rem">Daily water goal <small class="muted" style="font-weight:400">ounces, optional</small><input type="number" id="su-water" min="0" max="300" data-p="waterGoal" value="${Number(S.waterGoal)?esc(S.waterGoal):""}" placeholder="Not set"></label>`}
     <h3>Food goals</h3>

@@ -791,7 +791,7 @@ function itemsFor(d, plain){
     add({id:"walk:"+k, time:fromMins(mins(parseTime(T[tk]))+Number(T.walkAfter||30)), kind:"habit", title:"Walk "+(Number(RH.walkMin)||10)+" minutes", detail:"After "+nm+", as your energy allows."});
   const ew = eatingWindow(d);
   if(ew) add({id:"fastclose", time:ew.last, kind:"habit", title:"Kitchen closes", detail:"Start of your "+ew.hours+"-hour overnight fast. First meal tomorrow about "+niceTime(ew.first)+"."});
-  if(RH.bmCheck) add({id:"bm", time:null, kind:"habit", title:"Bowel movement today?", detail:"Tick it if yes. Tell your care team if you go a day or more without one."});
+  // Bowel movements have their own section (bmHtml), not a checklist tick.
   if(S.on.treat && r("e")) add({id:"treat", time:parseTime(T.treat), kind:"habit", title:"Evening treat: "+r("e").n, detail:r("e").d});
   if(S.checkin && !plain){ const bt = S.rhythm && S.rhythm.bed ? fromMins(Math.max(0, mins(S.rhythm.bed)-30)) : "21:00"; add({id:"checkin", time:bt, kind:"checkin", title:"Evening check-in", detail:"How did today go? Fill in the check-in at the bottom of Today."}); }
   if(S.on.water) parseTimes(T.water).forEach(t=>add({id:"water:"+t, time:t, kind:"water", title:"Glass of water", detail: waterGoalNow() ? "Goal "+waterGoalNow()+" oz today." : ""}));
@@ -1011,6 +1011,21 @@ function eatingWindow(d){
   return {first:fromMins(first), last:fromMins(last), lunch:fromMins(Math.round(first + ((last - first + 1440) % 1440)/2) % 1440), hours:fh, warn};
 }
 /* As-needed supplements: no reminders and not on the checklist. Tap "Took it" to log the time; an optional most-per-day shows a warning. */
+/* Bowel movements: one tap per movement, on the quality button that fits. Logged in lg.bm as {t, q}. On in Settings (rhythm.bmCheck). */
+const BM_Q = [["hard","Hard"],["formed","Well-formed"],["soft","Soft"],["loose","Loose"],["watery","Watery"]];
+const bmWord = q=> (BM_Q.find(([k])=>k===q)||[,"Logged"])[1];
+const bmList = lg=> (lg&&lg.bm)||[];
+// Days from before 0.34.0 only have the old tick: count it as one movement of unknown quality.
+const bmCount = lg=> bmList(lg).length || (lg&&lg.done&&lg.done.bm ? 1 : 0);
+const bmText = lg=>{ const l = bmList(lg); if(!l.length) return bmCount(lg) ? "1 (checked off)" : "none"; return l.length+": "+l.map(x=>bmWord(x.q).toLowerCase()).join(", "); };
+function bmHtml(key, lg){
+  if(!(S.rhythm&&S.rhythm.bmCheck)) return "";
+  const l = bmList(lg), n = l.length;
+  return `<section class="panel" id="bm-sec"><div class="lrow"><div><b>Bowel movements</b><br><small class="muted">${n?n+" today":"None yet today"}. Most care guides aim for 1 to 2 well-formed a day.</small></div></div>
+    <div class="chips" style="gap:6px;margin-top:6px">${BM_Q.map(([q,w])=>`<button class="btn ${q==="formed"?"":"ghost"}" data-bm="${q}" data-day="${key}">${w}</button>`).join("")}</div>
+    ${n?`<div class="chips" style="gap:6px;margin-top:8px">${l.map((x,i)=>`<span class="chip">${esc(bmWord(x.q))} <input type="time" class="evtime" data-bmtime="${i}" data-day="${key}" value="${esc(x.t||"")}" aria-label="${esc(bmWord(x.q))} time, tap to change"> <button class="linkbtn" data-bmdel="${i}" data-day="${key}" aria-label="Remove this one">✕</button></span>`).join("")}</div>`:""}
+    <small class="muted">Tap the one that fits each time you go. Tell your care team if you go a day or more without one. ${srcNote("ifm-detox-guide")}</small></section>`;
+}
 function prnHtml(key, lg){
   const list = S.supplements.filter(s=>s.active && s.asNeeded); if(!list.length) return "";
   const taken = lg.prn||[];
@@ -1063,7 +1078,7 @@ function renderDay(offset){
   h += `</ol></section>`;
   if(offset===0 && typeof backupNudge==="function") h += backupNudge();
   if(offset===0) h += `<section class="panel stack" style="gap:8px">${ateListHtml(key)||"<b>Meals eaten</b><small class=\"muted\">Nothing logged yet today.</small>"}<div><button class="btn" data-liteeat="1">Log what I ate</button></div></section>`;
-  if(offset===0) h += prnHtml(key, lg) + liteSetWhenHtml();
+  if(offset===0) h += bmHtml(key, lg) + prnHtml(key, lg) + liteSetWhenHtml();
   if(untimed.length){
     h += `<section class="panel"><h2>No time set yet</h2><small class="muted">These won't remind you until they have a time. Add times on the Supplements &amp; routine tab.</small><ol class="day">`;
     for(const it of untimed){
@@ -1257,14 +1272,21 @@ function summarize(rows){
   const avg = k=>{ const xs = rows.map(r=>r.feel[k]).filter(Number.isFinite); return xs.length? (xs.reduce((a,b)=>a+b,0)/xs.length).toFixed(1) : "—"; };
   return {days:rows.length, logged:logged.length, pct: logged.length? Math.round(logged.reduce((a,r)=>a+(r.total? r.done/r.total : 0),0)/logged.length*100) : null,
     wg, waterDays: wg? rows.filter(r=>r.water>=wg).length : null, waterAvg: logged.length? Math.round(logged.reduce((a,r)=>a+r.water,0)/logged.length) : 0,
-    avg: FEEL.map(([k,l])=>[l, avg(k)])};
+    avg: FEEL.map(([k,l])=>[l, avg(k)]), rows};
 }
 const shortDay = d=>DAYS[d.getDay()]+" "+(d.getMonth()+1)+"/"+d.getDate();
 function summaryLines(sm){
   return [`Days with app use: ${sm.logged} of ${sm.days}`+(sm.days-sm.logged?` (${sm.days-sm.logged} days with no app use are left out of the averages)`:""),
     `Checklist done: ${sm.pct==null?"—":sm.pct+"%"} on average`,
     `Water: ${sm.waterAvg} oz a day on average`+(sm.wg?`, goal (${sm.wg} oz) met on ${sm.waterDays} of ${sm.days} days`:""),
-    `How I felt (average, 1 = rough, 5 = great): `+sm.avg.map(([l,v])=>l+" "+v).join(", ")];
+    `How I felt (average, 1 = rough, 5 = great): `+sm.avg.map(([l,v])=>l+" "+v).join(", "), ...bmSummary(sm)];
+}
+function bmSummary(sm){
+  if(!(S.rhythm&&S.rhythm.bmCheck) || !sm.rows) return [];
+  const used = sm.rows.filter(r=>r.logged), lgs = used.map(r=>S.log[r.key]||{}), days = lgs.filter(l=>bmCount(l)).length, q = {};
+  for(const l of lgs) for(const x of bmList(l)) q[x.q] = (q[x.q]||0)+1;
+  const tot = lgs.reduce((s,l)=>s+bmCount(l),0);
+  return [`Bowel movements: on ${days} of ${sm.days} days`+(used.length?`, ${Math.round(tot/used.length*10)/10} a day on average`:"")+(Object.keys(q).length?" ("+BM_Q.filter(([k])=>q[k]).map(([k,w])=>q[k]+" "+w.toLowerCase()).join(", ")+")":"")];
 }
 function lookbackSections(days){
   const rows = reportRows(days), sm = summarize(rows), secs = [];
@@ -1279,10 +1301,10 @@ function secsHtml(secs){ return secs.map(([h,ls])=>`<div class="rep-sec"><h3>${e
 function lookbackCsv(rows){
   const q = v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
   const wg = waterGoalNow();
-  return [["date","done","total","done_pct","water_oz","water_goal_oz",...FEEL.map(f=>f[0]),"bowel_movement","food_breaks","fiber_week","feeling_note","missed","notes"].join(","),
+  return [["date","done","total","done_pct","water_oz","water_goal_oz",...FEEL.map(f=>f[0]),"bowel_movements","bowel_quality","food_breaks","fiber_week","feeling_note","missed","notes"].join(","),
     ...rows.map(r=>{ const lg = S.log[r.key]||{}, fi = fiberInfo(r.d);
       return [r.key, r.logged?r.done:"", r.logged?r.total:"", r.logged&&r.total?Math.round(r.done/r.total*100):"", r.logged?r.water:"", wg||"", ...FEEL.map(([k])=>r.feel[k]||""),
-        S.rhythm&&S.rhythm.bmCheck ? ((lg.done||{}).bm?"yes":(r.logged?"no":"")) : "", (S.rules.breaks||[]).filter(b=>b.until>=r.key).map(b=>b.label).join("; "), fi&&fi.on?fi.w:"",
+        ...(S.rhythm&&S.rhythm.bmCheck ? (r.logged||bmCount(lg) ? [bmCount(lg), bmList(lg).map(x=>bmWord(x.q).toLowerCase()).join("; ")] : ["",""]) : ["",""]), (S.rules.breaks||[]).filter(b=>b.until>=r.key).map(b=>b.label).join("; "), fi&&fi.on?fi.w:"",
         r.feel.note||"", r.missed.join("; "), r.notes.filter(n=>!n.startsWith("Check-in: ")).join("; ")].map(q).join(","); })].join("\n");
 }
 function renderLookback(){
@@ -1513,7 +1535,7 @@ function rhythmPanel(){
     <div class="chips" style="gap:8px 18px">${ckw("b","Walk after breakfast")}${ckw("l","Walk after lunch")}${ckw("d","Walk after dinner")}</div>
     <label>Walk length (minutes)<input type="number" id="rh-walk" data-rhn="walkMin" min="2" max="60" value="${esc(R.walkMin)}"><small class="muted" style="font-weight:400">${srcNote("glucose-goddess-hacks")}</small></label>
     ${ckb("foodOrder","Remind me: vegetables first, then protein, starch last")}<small class="muted">${srcNote("glucose-goddess-hacks","glucose-revolution")}</small>
-    ${ckb("bmCheck","Daily bowel movement check")}<small class="muted">${srcNote("ifm-detox-guide")}</small>
+    ${ckb("bmCheck","Bowel movements section (how many and what kind)")}<small class="muted">${srcNote("ifm-detox-guide")}</small>
   </section>`;
 }
 function renderSettings(){
@@ -1935,6 +1957,7 @@ document.addEventListener("focusout", e=>{
 view.addEventListener("change",e=>{
   const t = e.target;
   if((t.dataset.eckgoal || t.dataset.eckgrain) && eckChange(t)) return;
+  if(t.dataset.bmtime!==undefined){ const lg = dayLog(t.dataset.day), x = (lg.bm||[])[+t.dataset.bmtime]; if(x && t.value){ x.t = t.value; lg.bm.sort((p,q)=>(p.t||"").localeCompare(q.t||"")); save(); render(); toast("Changed to "+niceTime(t.value)); } return; }
   if((TAB==="lite" || LITE.eat || t.dataset.litewhen || t.dataset.liteafter) && liteChange(t)) return;
   if(t.dataset.sincefrom!==undefined){ S.sinceFrom = t.value || ""; if(!S.sinceFrom) delete S.sinceFrom; save(); render(); return; }
   if(t.dataset.diag){ setDiag(t.dataset.diag, t.checked); render(); toast(t.checked?"Added. Its questions are in your doctor list.":"Removed"); return; }
@@ -1999,6 +2022,8 @@ view.addEventListener("click",async e=>{
     (S.myDiagnoses = S.myDiagnoses||[]).push({id, name, rules, qs: g("dg-qs").split("\n").map(x=>x.trim()).filter(Boolean)});
     setDiag(id, true); render(); toast("Added "+name); return; }
   if(t.dataset.diagdel){ const id = t.dataset.diagdel; setDiag(id, false); S.diagnoses = (S.diagnoses||[]).filter(x=>x!==id); S.myDiagnoses = (S.myDiagnoses||[]).filter(x=>x.id!==id); save(); render(); toast("Deleted"); return; }
+  if(t.dataset.bm){ const lg = dayLog(t.dataset.day), n = new Date(); (lg.bm = lg.bm||[]).push({t:fromMins(n.getHours()*60+n.getMinutes()), q:t.dataset.bm}); save(); render(); toast("Logged: "+bmWord(t.dataset.bm).toLowerCase()); return; }
+  if(t.dataset.bmdel!==undefined){ const lg = dayLog(t.dataset.day); (lg.bm||[]).splice(+t.dataset.bmdel,1); save(); render(); return; }
   if(t.dataset.prn){ const lg = dayLog(t.dataset.day), n = new Date(); (lg.prn = lg.prn||[]).push({id:t.dataset.prn, t:fromMins(n.getHours()*60+n.getMinutes())}); save(); render(); toast("Logged"); return; }
   if(t.dataset.prnundo){ const lg = dayLog(t.dataset.day), k = (lg.prn||[]).map(x=>x.id).lastIndexOf(t.dataset.prnundo); if(k>=0) lg.prn.splice(k,1); save(); render(); return; }
   if(t.dataset.miss){ const it = itemsFor(parseYmd(t.dataset.day)).timed.find(x=>x.id===t.dataset.miss); if(it && markMissed(it, t.dataset.day, false)){ save(); render(); const r=S.log[t.dataset.day].missed[it.id]; toast(r.day?"Moved to "+whenText(r.day,r.time):"Skipped"); } return; }

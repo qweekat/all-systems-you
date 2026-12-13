@@ -447,6 +447,7 @@ function renderLite(){
     </section>
     ${waterPanel(lg, waterGoalNow())}
     ${liteFeelHtml(key)}
+    ${bmHtml(key, lg)}
     ${prnHtml(key, lg)}
     ${ateListHtml(key, true)}
     ${eatCheckHtml(key)}

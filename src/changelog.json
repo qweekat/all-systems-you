@@ -2,6 +2,14 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.34.0",
+   "date": "2026-12-12",
+   "items": [
+    "Bowel movements are their own section on Lite and Today, no longer a checklist tick. Tap the button that fits each time you go (Hard, Well-formed, Soft, Loose, Watery) and it logs one with the time. Tap a time to change it, or the ✕ to remove one. Turn it on in Settings, under your daily rhythm.",
+    "Look back and the CSV show how many a day and what kind. Older days that only had the tick count as one."
+   ]
+  },
+  {
    "v": "0.33.2",
    "date": "2026-12-08",
    "items": [
