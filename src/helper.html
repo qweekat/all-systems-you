@@ -1013,18 +1013,54 @@ function eatingWindow(d){
 /* As-needed supplements: no reminders and not on the checklist. Tap "Took it" to log the time; an optional most-per-day shows a warning. */
 /* Bowel movements: one tap per movement, on the quality button that fits. Logged in lg.bm as {t, q}. On in Settings (rhythm.bmCheck). */
 const BM_Q = [["hard","Hard"],["formed","Well-formed"],["soft","Soft"],["loose","Loose"],["watery","Watery"]];
-const bmWord = q=> (BM_Q.find(([k])=>k===q)||[,"Logged"])[1];
+// How easy it was is its own choice per movement (x.ease), separate from what it looked like (x.q).
+const BM_EASE = [["easy","Easy"],["effort","Some effort"],["constipated","Constipated, straining"]];
+const bmEaseWord = e=> (BM_EASE.find(([k])=>k===e)||[,""])[1];
+const BM_TAGS = ["Urgent","Incomplete","Pain or cramping","Gas or bloating","Undigested food","Color off"];
+// Your own buttons and details: S.bmOpts [[key,name]], S.bmTags [name]. Each entry keeps its name (x.n), so renaming or removing a button never changes past days.
+const bmOpts = ()=> Array.isArray(S.bmOpts)&&S.bmOpts.length ? S.bmOpts : BM_Q;
+const bmTagList = ()=> Array.isArray(S.bmTags) ? S.bmTags : BM_TAGS;
+const bmWord = (q,x)=> (x&&x.n) || (bmOpts().find(([k])=>k===q)||BM_Q.find(([k])=>k===q)||[,"Logged"])[1];
 const bmList = lg=> (lg&&lg.bm)||[];
 // Days from before 0.34.0 only have the old tick: count it as one movement of unknown quality.
 const bmCount = lg=> bmList(lg).length || (lg&&lg.done&&lg.done.bm ? 1 : 0);
-const bmText = lg=>{ const l = bmList(lg); if(!l.length) return bmCount(lg) ? "1 (checked off)" : "none"; return l.length+": "+l.map(x=>bmWord(x.q).toLowerCase()).join(", "); };
+const bmDesc = x=> bmWord(x.q,x).toLowerCase()+(x.ease?", "+bmEaseWord(x.ease).toLowerCase():"")+((x.tags||[]).length?" ("+x.tags.join(", ").toLowerCase()+")":"")+(x.note?" ["+x.note+"]":"");
+const bmText = lg=>{ const l = bmList(lg), c = lg&&lg.bmConst ? ", felt constipated" : ""; if(!l.length) return (bmCount(lg) ? "1 (checked off)" : lg&&lg.bmNone ? "none" : "none logged")+c; return l.length+": "+l.map(bmDesc).join(", ")+c; };
+let BM_OPEN = null, BM_EDIT = false;
 function bmHtml(key, lg){
   if(!(S.rhythm&&S.rhythm.bmCheck)) return "";
-  const l = bmList(lg), n = l.length;
-  return `<section class="panel" id="bm-sec"><div class="lrow"><div><b>Bowel movements</b><br><small class="muted">${n?n+" today":"None yet today"}. Most care guides aim for 1 to 2 well-formed a day.</small></div></div>
-    <div class="chips" style="gap:6px;margin-top:6px">${BM_Q.map(([q,w])=>`<button class="btn ${q==="formed"?"":"ghost"}" data-bm="${q}" data-day="${key}">${w}</button>`).join("")}</div>
-    ${n?`<div class="chips" style="gap:6px;margin-top:8px">${l.map((x,i)=>`<span class="chip">${esc(bmWord(x.q))} <input type="time" class="evtime" data-bmtime="${i}" data-day="${key}" value="${esc(x.t||"")}" aria-label="${esc(bmWord(x.q))} time, tap to change"> <button class="linkbtn" data-bmdel="${i}" data-day="${key}" aria-label="Remove this one">✕</button></span>`).join("")}</div>`:""}
-    <small class="muted">Tap the one that fits each time you go. Tell your care team if you go a day or more without one. ${srcNote("ifm-detox-guide")}</small></section>`;
+  const l = bmList(lg), n = l.length, isToday = key===ymd(new Date()), opts = bmOpts(), tags = bmTagList();
+  const chip = (x,i)=>{ const open = BM_OPEN===key+"|"+i, extra = (x.tags||[]).length+(x.note?1:0);
+    const ez = x.ease ? `<small class="muted">${esc(bmEaseWord(x.ease).split(",")[0].toLowerCase())}</small> ` : "";
+    return `<span class="chip"><button class="linkbtn" data-bmopen="${i}" data-day="${key}" aria-expanded="${open}" title="Add details">${esc(bmWord(x.q,x))}${extra?` <small>+${extra}</small>`:""}</button> ${ez} <input type="time" class="evtime" data-bmtime="${i}" data-day="${key}" value="${esc(x.t||"")}" aria-label="${esc(bmWord(x.q,x))} time, tap to change"> <button class="linkbtn" data-bmdel="${i}" data-day="${key}" aria-label="Remove this one">✕</button></span>`; };
+  const oi = BM_OPEN && BM_OPEN.startsWith(key+"|") ? +BM_OPEN.split("|")[1] : -1, ox = l[oi];
+  const detail = ox ? `<div class="stack" style="gap:6px;margin-top:8px;border-top:1px solid var(--line,#ddd);padding-top:8px">
+      <small class="muted">The ${esc(niceTime(ox.t||""))} one. All optional: tap what fits, or Done.</small>
+      <b style="font-size:.95em">How easy was it?</b>
+      <div class="chips" style="gap:6px">${BM_EASE.map(([e,w])=>`<button class="btn sm ${ox.ease===e?"":"ghost"}" data-bmease="${e}" data-i="${oi}" data-day="${key}" aria-pressed="${ox.ease===e}">${esc(w)}</button>`).join("")}</div>
+      <b style="font-size:.95em">What it was like</b>
+      <div class="chips" style="gap:6px">${opts.map(([q,w])=>`<button class="btn sm ${ox.q===q?"":"ghost"}" data-bmq="${esc(q)}" data-i="${oi}" data-day="${key}">${esc(w)}</button>`).join("")}</div>
+      <b style="font-size:.95em">Anything else</b>
+      <div class="chips" style="gap:6px">${tags.map(tg=>`<button class="btn sm ${(ox.tags||[]).includes(tg)?"":"ghost"}" data-bmtag="${esc(tg)}" data-i="${oi}" data-day="${key}" aria-pressed="${(ox.tags||[]).includes(tg)}">${esc(tg)}</button>`).join("")}</div>
+      <input type="text" data-bmnote="${oi}" data-day="${key}" value="${esc(ox.note||"")}" placeholder="Note (color, after what food, anything)" maxlength="200" enterkeyhint="done">
+      <div><button class="btn sm" data-bmopen="${oi}" data-day="${key}">Done</button></div></div>` : "";
+  const editor = BM_EDIT ? `<div class="stack" style="gap:6px;margin-top:8px;border-top:1px solid var(--line,#ddd);padding-top:8px">
+      <label style="font-weight:600">Your goal per day <input type="text" data-bmgoal="1" value="${esc(S.bmGoal||"")}" placeholder="e.g. 1 to 2, or what your care team says" maxlength="30"></label>
+      <b>Your buttons</b><small class="muted">Rename, remove or add. Past days keep the name they had.</small>
+      ${opts.map(([q,w],i)=>`<div style="display:flex;gap:6px;align-items:center"><input type="text" data-bmoptname="${i}" value="${esc(w)}" maxlength="30" style="flex:1" aria-label="Button name"><button class="linkbtn" data-bmoptup="${i}" aria-label="Move up" ${i?"":"disabled"}>↑</button><button class="linkbtn" data-bmoptdel="${i}" aria-label="Remove ${esc(w)}">✕</button></div>`).join("")}
+      <div style="display:flex;gap:6px"><input type="text" id="bm-newopt" placeholder="New button, e.g. Pellets" maxlength="30" style="flex:1"><button class="btn sm" data-bmoptadd="1">Add</button></div>
+      <b style="margin-top:6px">Details you can add to one</b>
+      ${tags.map((tg,i)=>`<div style="display:flex;gap:6px;align-items:center"><input type="text" data-bmtagname="${i}" value="${esc(tg)}" maxlength="30" style="flex:1" aria-label="Detail name"><button class="linkbtn" data-bmtagdel="${i}" aria-label="Remove ${esc(tg)}">✕</button></div>`).join("")}
+      <div style="display:flex;gap:6px"><input type="text" id="bm-newtag" placeholder="New detail, e.g. Dark" maxlength="30" style="flex:1"><button class="btn sm" data-bmtagadd="1">Add</button></div>
+      <div class="chips" style="gap:8px"><button class="btn sm" data-bmedit="1">Done</button><button class="linkbtn" data-bmreset="1">Back to the starting set</button></div></div>` : "";
+  return `<section class="panel" id="bm-sec"><div class="lrow"><div><b>Bowel movements</b><br><small class="muted">${n?n+(isToday?" today":" that day"):(isToday?"None yet today":"None logged that day")}. ${S.bmGoal ? "Your goal: "+esc(S.bmGoal)+" a day." : "Most care guides aim for 1 to 2 well-formed a day."}</small></div><button class="linkbtn" data-bmedit="1" aria-expanded="${BM_EDIT}">${BM_EDIT?"close":"change buttons"}</button></div>
+    <div class="chips" style="gap:6px;margin-top:6px">${opts.map(([q,w])=>`<button class="btn ghost" data-bm="${esc(q)}" data-day="${key}">${esc(w)}</button>`).join("")}</div>
+    ${n?`<div class="chips" style="gap:6px;margin-top:8px">${l.map(chip).join("")}</div>`:""}
+    ${!n || (lg&&(lg.bmConst||lg.bmNone)) ? `<div class="chips" style="gap:14px;margin-top:6px">
+      <label class="inline" style="font-weight:400"><input type="checkbox" data-bmnone="${key}" ${lg&&lg.bmNone?"checked":""}> No movement ${isToday?"today":"that day"}</label>
+      <label class="inline" style="font-weight:400"><input type="checkbox" data-bmconst="${key}" ${lg&&lg.bmConst?"checked":""}> Felt constipated</label></div>` : ""}
+    ${detail}${editor}
+    <small class="muted">Tap the one that fits each time you go. After you tap, say how easy it was if you like. Tap a logged one later to change it, or its time.${isToday?"":" On a past day, set the time after you tap."} Tell your care team if you go a day or more without one. ${srcNote("ifm-detox-guide")}</small></section>`;
 }
 function prnHtml(key, lg){
   const list = S.supplements.filter(s=>s.active && s.asNeeded); if(!list.length) return "";
@@ -1284,9 +1320,9 @@ function summaryLines(sm){
 function bmSummary(sm){
   if(!(S.rhythm&&S.rhythm.bmCheck) || !sm.rows) return [];
   const used = sm.rows.filter(r=>r.logged), lgs = used.map(r=>S.log[r.key]||{}), days = lgs.filter(l=>bmCount(l)).length, q = {};
-  for(const l of lgs) for(const x of bmList(l)) q[x.q] = (q[x.q]||0)+1;
+  const tg = {}; for(const l of lgs) for(const x of bmList(l)){ const w = bmWord(x.q,x).toLowerCase(); q[w] = (q[w]||0)+1; for(const g of [...(x.ease?[bmEaseWord(x.ease)]:[]), ...(x.tags||[])]) tg[g] = (tg[g]||0)+1; }
   const tot = lgs.reduce((s,l)=>s+bmCount(l),0);
-  return [`Bowel movements: on ${days} of ${sm.days} days`+(used.length?`, ${Math.round(tot/used.length*10)/10} a day on average`:"")+(Object.keys(q).length?" ("+BM_Q.filter(([k])=>q[k]).map(([k,w])=>q[k]+" "+w.toLowerCase()).join(", ")+")":"")];
+  return [`Bowel movements: on ${days} of ${sm.days} days`+(used.length?`, ${Math.round(tot/used.length*10)/10} a day on average`:"")+(Object.keys(q).length?" ("+Object.entries(q).sort((a,b)=>b[1]-a[1]).map(([w,c])=>c+" "+w).join(", ")+")":"")+(Object.keys(tg).length?". Details: "+Object.entries(tg).sort((a,b)=>b[1]-a[1]).map(([g,c])=>g.toLowerCase()+" "+c).join(", "):"")+((n=>n?`. Felt constipated on ${n} day${n>1?"s":""}`:"")(lgs.filter(l=>l.bmConst).length))];
 }
 function lookbackSections(days){
   const rows = reportRows(days), sm = summarize(rows), secs = [];
@@ -1304,7 +1340,7 @@ function lookbackCsv(rows){
   return [["date","done","total","done_pct","water_oz","water_goal_oz",...FEEL.map(f=>f[0]),"bowel_movements","bowel_quality","food_breaks","fiber_week","feeling_note","missed","notes"].join(","),
     ...rows.map(r=>{ const lg = S.log[r.key]||{}, fi = fiberInfo(r.d);
       return [r.key, r.logged?r.done:"", r.logged?r.total:"", r.logged&&r.total?Math.round(r.done/r.total*100):"", r.logged?r.water:"", wg||"", ...FEEL.map(([k])=>r.feel[k]||""),
-        ...(S.rhythm&&S.rhythm.bmCheck ? (r.logged||bmCount(lg) ? [bmCount(lg), bmList(lg).map(x=>bmWord(x.q).toLowerCase()).join("; ")] : ["",""]) : ["",""]), (S.rules.breaks||[]).filter(b=>b.until>=r.key).map(b=>b.label).join("; "), fi&&fi.on?fi.w:"",
+        ...(S.rhythm&&S.rhythm.bmCheck ? (r.logged||bmCount(lg) ? [bmCount(lg), bmList(lg).map(bmDesc).join("; ")+(lg.bmNone&&!bmList(lg).length?"none":"")+(lg.bmConst?"; felt constipated":"")] : ["",""]) : ["",""]), (S.rules.breaks||[]).filter(b=>b.until>=r.key).map(b=>b.label).join("; "), fi&&fi.on?fi.w:"",
         r.feel.note||"", r.missed.join("; "), r.notes.filter(n=>!n.startsWith("Check-in: ")).join("; ")].map(q).join(","); })].join("\n");
 }
 function renderLookback(){
@@ -1957,6 +1993,12 @@ document.addEventListener("focusout", e=>{
 view.addEventListener("change",e=>{
   const t = e.target;
   if((t.dataset.eckgoal || t.dataset.eckgrain) && eckChange(t)) return;
+  if(t.dataset.bmnone){ const lg = dayLog(t.dataset.bmnone); if(t.checked) lg.bmNone = true; else delete lg.bmNone; save(); render(); return; }
+  if(t.dataset.bmconst){ const lg = dayLog(t.dataset.bmconst); if(t.checked) lg.bmConst = true; else delete lg.bmConst; save(); render(); return; }
+  if(t.dataset.bmgoal){ const v = t.value.trim(); if(v) S.bmGoal = v; else delete S.bmGoal; save(); return; }
+  if(t.dataset.bmnote!==undefined){ const x = (dayLog(t.dataset.day).bm||[])[+t.dataset.bmnote]; if(x){ const v = t.value.trim(); if(v) x.note = v; else delete x.note; save(); } return; }
+  if(t.dataset.bmoptname!==undefined){ const v = t.value.trim(); if(!v) return; S.bmOpts = bmOpts().map((o,i)=>i===+t.dataset.bmoptname ? [o[0], v] : o); save(); return; }
+  if(t.dataset.bmtagname!==undefined){ const v = t.value.trim(), i = +t.dataset.bmtagname; if(!v) return; S.bmTags = bmTagList().map((g,j)=>j===i ? v : g); save(); return; }
   if(t.dataset.bmtime!==undefined){ const lg = dayLog(t.dataset.day), x = (lg.bm||[])[+t.dataset.bmtime]; if(x && t.value){ x.t = t.value; lg.bm.sort((p,q)=>(p.t||"").localeCompare(q.t||"")); save(); render(); toast("Changed to "+niceTime(t.value)); } return; }
   if((TAB==="lite" || LITE.eat || t.dataset.litewhen || t.dataset.liteafter) && liteChange(t)) return;
   if(t.dataset.sincefrom!==undefined){ S.sinceFrom = t.value || ""; if(!S.sinceFrom) delete S.sinceFrom; save(); render(); return; }
@@ -2022,8 +2064,19 @@ view.addEventListener("click",async e=>{
     (S.myDiagnoses = S.myDiagnoses||[]).push({id, name, rules, qs: g("dg-qs").split("\n").map(x=>x.trim()).filter(Boolean)});
     setDiag(id, true); render(); toast("Added "+name); return; }
   if(t.dataset.diagdel){ const id = t.dataset.diagdel; setDiag(id, false); S.diagnoses = (S.diagnoses||[]).filter(x=>x!==id); S.myDiagnoses = (S.myDiagnoses||[]).filter(x=>x.id!==id); save(); render(); toast("Deleted"); return; }
-  if(t.dataset.bm){ const lg = dayLog(t.dataset.day), n = new Date(); (lg.bm = lg.bm||[]).push({t:fromMins(n.getHours()*60+n.getMinutes()), q:t.dataset.bm}); save(); render(); toast("Logged: "+bmWord(t.dataset.bm).toLowerCase()); return; }
-  if(t.dataset.bmdel!==undefined){ const lg = dayLog(t.dataset.day); (lg.bm||[]).splice(+t.dataset.bmdel,1); save(); render(); return; }
+  if(t.dataset.bm){ const lg = dayLog(t.dataset.day), n = new Date(), x = {t:fromMins(n.getHours()*60+n.getMinutes()), q:t.dataset.bm, n:bmWord(t.dataset.bm)}; (lg.bm = lg.bm||[]).push(x); delete lg.bmNone; lg.bm.sort((p,q)=>(p.t||"").localeCompare(q.t||"")); BM_OPEN = t.dataset.day+"|"+lg.bm.indexOf(x); save(); render(); toast("Logged: "+bmWord(t.dataset.bm).toLowerCase()); return; }
+  if(t.dataset.bmease){ const x = (dayLog(t.dataset.day).bm||[])[+t.dataset.i]; if(x){ if(x.ease===t.dataset.bmease) delete x.ease; else x.ease = t.dataset.bmease; save(); render(); } return; }
+  if(t.dataset.bmdel!==undefined){ const lg = dayLog(t.dataset.day); (lg.bm||[]).splice(+t.dataset.bmdel,1); BM_OPEN = null; save(); render(); return; }
+  if(t.dataset.bmopen!==undefined){ const k = t.dataset.day+"|"+t.dataset.bmopen; BM_OPEN = BM_OPEN===k ? null : k; render(); return; }
+  if(t.dataset.bmq){ const x = (dayLog(t.dataset.day).bm||[])[+t.dataset.i]; if(x){ x.q = t.dataset.bmq; x.n = bmWord(t.dataset.bmq); save(); render(); } return; }
+  if(t.dataset.bmtag){ const x = (dayLog(t.dataset.day).bm||[])[+t.dataset.i]; if(x){ const g = x.tags = x.tags||[], j = g.indexOf(t.dataset.bmtag); if(j>=0) g.splice(j,1); else g.push(t.dataset.bmtag); if(!g.length) delete x.tags; save(); render(); } return; }
+  if(t.dataset.bmedit){ BM_EDIT = !BM_EDIT; render(); return; }
+  if(t.dataset.bmreset){ delete S.bmOpts; delete S.bmTags; save(); render(); toast("Back to the starting buttons"); return; }
+  if(t.dataset.bmoptdel!==undefined){ const o = bmOpts().slice(); if(o.length<2){ toast("Keep at least one button"); return; } o.splice(+t.dataset.bmoptdel,1); S.bmOpts = o; save(); render(); return; }
+  if(t.dataset.bmoptup!==undefined){ const o = bmOpts().slice(), i = +t.dataset.bmoptup; if(i>0){ [o[i-1],o[i]] = [o[i],o[i-1]]; S.bmOpts = o; save(); render(); } return; }
+  if(t.dataset.bmoptadd){ const v = ((document.getElementById("bm-newopt")||{}).value||"").trim(); if(!v) return; S.bmOpts = [...bmOpts(), ["c"+Date.now().toString(36), v]]; save(); render(); return; }
+  if(t.dataset.bmtagdel!==undefined){ const g = bmTagList().slice(); g.splice(+t.dataset.bmtagdel,1); S.bmTags = g; save(); render(); return; }
+  if(t.dataset.bmtagadd){ const v = ((document.getElementById("bm-newtag")||{}).value||"").trim(); if(!v || bmTagList().includes(v)) return; S.bmTags = [...bmTagList(), v]; save(); render(); return; }
   if(t.dataset.prn){ const lg = dayLog(t.dataset.day), n = new Date(); (lg.prn = lg.prn||[]).push({id:t.dataset.prn, t:fromMins(n.getHours()*60+n.getMinutes())}); save(); render(); toast("Logged"); return; }
   if(t.dataset.prnundo){ const lg = dayLog(t.dataset.day), k = (lg.prn||[]).map(x=>x.id).lastIndexOf(t.dataset.prnundo); if(k>=0) lg.prn.splice(k,1); save(); render(); return; }
   if(t.dataset.miss){ const it = itemsFor(parseYmd(t.dataset.day)).timed.find(x=>x.id===t.dataset.miss); if(it && markMissed(it, t.dataset.day, false)){ save(); render(); const r=S.log[t.dataset.day].missed[it.id]; toast(r.day?"Moved to "+whenText(r.day,r.time):"Skipped"); } return; }

@@ -2,6 +2,16 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.35.0",
+   "date": "2026-12-13",
+   "items": [
+    "Bowel movements bend to you: tap \"change buttons\" to rename, reorder, remove or add your own buttons, and change the list of details.",
+    "Tap a logged one to add details (change its kind, tick urgent, strained, incomplete, pain, gas, undigested food or color off) and a note. A tap on a button still logs one, nothing more. Look back and the CSV show the details.",
+    "How easy it was is its own choice for each movement (Easy, Some effort, Constipated, straining), separate from what it was like; the choices open right after you log one. On a day with none logged there are two separate ticks, \"No movement today\" and \"Felt constipated\". Look back and the CSV count them.",
+    "Set your own goal per day for bowel movements under \"change buttons\"."
+   ]
+  },
+  {
    "v": "0.34.0",
    "date": "2026-12-12",
    "items": [
