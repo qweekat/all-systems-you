@@ -2,6 +2,15 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.36.0",
+   "date": "2026-12-14",
+   "items": [
+    "Lite: a dose set for a meal you skip moves to your next meal (breakfast to lunch, lunch to dinner), with a note. It never moves onto a meal that already has its own dose, so nothing doubles up.",
+    "If the day's eating is over and it still isn't taken, it shows under Take now in red; one that goes with food says to eat something, then take it.",
+    "Once a meal's usual time has passed and it isn't logged, the dose waits under Coming up instead of disappearing."
+   ]
+  },
+  {
    "v": "0.35.0",
    "date": "2026-12-13",
    "items": [

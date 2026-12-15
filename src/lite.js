@@ -114,6 +114,32 @@ function showIn(x, where){
   if(where==="Quick") return !rt;
   return !rt || (!x.pending && (!!(x.whens||[]).length || !parseTimes(x.times).length));
 }
+/* A dose tied to a meal you skip moves to your next meal (breakfast to lunch, lunch to dinner).
+   It never moves onto a meal that already has its own dose of the same thing, so nothing doubles up.
+   If the day's eating is over and it still isn't taken, it says so; one that goes with food says to eat something first. */
+const CARRY_MEALS = ["b","l","d"];
+function liteCarry(mine, ev, d){
+  const now = liteNowM(), lc = a=> liteName(a).toLowerCase(), over = !!(ev.closed || ev.bed), M = CARRY_MEALS;
+  const last = Math.max(-1, ...M.map((m,i)=> ev[m] ? i : -1)); // the latest meal eaten so far today
+  for(const x of mine){
+    const i = M.indexOf(x.a);
+    if(x.done || x.due!=null || i<0 || ev[x.a]) continue;
+    const food = typeof withFood==="function" && !x.rt && withFood(x.s);
+    const late = msg=>{ x.due = now; x.late = true; x.note = msg; };
+    if(last > i){ // a later meal was eaten, so this meal was skipped
+      const own = new Set(mine.filter(y=>y!==x && !y.moved).map(y=>y.a)), free = M.slice(i+1).filter(m=>!own.has(m) && !mine.some(y=>y.moved===m));
+      const to = free.find(m=>ev[m]);
+      if(to){ x.due = mins(ev[to]) + Math.round(Math.max(0, x.h||0)*60); x.moved = to; x.note = "You skipped "+lc(x.a)+", so this moved to "+lc(to)+"."; continue; }
+      const next = free.find(m=>M.indexOf(m)>last);
+      if(next && !over){ x.wait = true; x.note = "You skipped "+lc(x.a)+", so this moves to "+lc(next)+"."; continue; }
+      late(!M.slice(i+1).some(m=>ev[m] && own.has(m)) ? "Not taken yet today"+(food ? ". It goes with food: eat something, then take it." : ".")
+        : "You skipped "+lc(x.a)+", and your later meals have their own dose. Don't double up unless your provider says to.");
+      continue; }
+    if(over){ late("Not taken yet today"+(food ? ". It goes with food: eat something, then take it." : ".")); continue; }
+    const pl = litePlanned(x.a, d);
+    if(pl!=null && now>=pl){ x.wait = true; x.note = liteName(x.a)+" isn't logged yet. "+(i<M.length-1 ? "If you skip it, this moves to your next meal." : food ? "If you skip it, eat something before bed and take it then." : "Tap Done eating for today if you're skipping it."); }
+  }
+}
 function liteSupps(key){
   const d = parseYmd(key), lg = S.log[key]||{}, ev = lg.ev||{}, done = lg.lite||{}, fdone = lg.done||{}, out = [];
   const {timed, untimed} = itemsFor(d), full = [...timed, ...untimed];
@@ -128,6 +154,7 @@ function liteSupps(key){
       if(h<0 && a!=="wake"){ const pl = litePlanned(a, d); due = pl!=null ? pl+Math.round(h*60) : null; if(at) due = due==null ? mins(at) : Math.min(due, mins(at)); }
       else { if(h<0) hh = 0; due = at ? mins(at)+Math.round(hh*60) : null; }
       mine.push({s, rt, a, k:kp+"@"+a, due, h:hh, done:!!done[kp+"@"+a]}); }
+    liteCarry(mine, ev, d);
     /* Ticks on the full checklist count too: each one covers one more of today's doses, earliest first. */
     const fi = full.filter(i=>i.id===pre+s.id || i.id.startsWith(pre+s.id+":")), fd = fi.filter(i=>fdone[i.id]).length;
     let extra = (fi.length && fd===fi.length) ? mine.length : fd - mine.filter(x=>x.done).length;
@@ -170,7 +197,7 @@ function liteKitchen(key, on){
   for(const i of [...timed, ...untimed]) if(i.id==="fastclose" || i.id.startsWith("rt:fast")){ if(on) lg.done[i.id] = true; else delete lg.done[i.id]; }
 }
 function liteRow(x, key, btn){
-  return `<div class="lrow"><div><b>${esc(x.s.name)}</b>${suppDose(x.s,new Date())?` <small class="muted">${esc(suppDose(x.s,new Date()))}</small>`:""}<br><small class="muted">${esc(liteWhy(x))}${x.due!=null&&x.due>liteNowM()?" · "+liteIn(x.due):""}</small></div>${btn?`<button class="btn" data-litedone="${esc(x.k)}" data-sid="${x.rt?"rt:":""}${esc(x.s.id)}" data-day="${key}">Done</button>`:""}</div>`;
+  return `<div class="lrow"><div><b>${esc(x.s.name)}</b>${suppDose(x.s,new Date())?` <small class="muted">${esc(suppDose(x.s,new Date()))}</small>`:""}<br><small class="muted">${esc(liteWhy(x))}${x.due!=null&&x.due>liteNowM()?" · "+liteIn(x.due):""}${x.note?`<br><span style="${x.late?"color:var(--rust,#a4462e);font-weight:600":""}">${esc(x.note)}</span>`:""}</small></div>${btn?`<button class="btn" data-litedone="${esc(x.k)}" data-sid="${x.rt?"rt:":""}${esc(x.s.id)}" data-day="${key}">Done</button>`:""}</div>`;
 }
 /* The same "when" settings on Lite, Today and Quick. Full edits and removing live on Supplements & routine. */
 const LITE_ROW_OPEN = new Set();
@@ -403,7 +430,7 @@ function eckFirst(list, key){
 function renderLite(){
   const key = ymd(new Date()), lg = S.log[key]||{done:{}}, ev = lg.ev||{}, now = liteNowM();
   const all = liteSupps(key), open = all.filter(x=>!x.done);
-  const dueNow = open.filter(x=>x.due!=null && x.due<=now), soon = open.filter(x=>x.due!=null && x.due>now).sort((a,b)=>a.due-b.due), unset = open.filter(x=>!x.a && !x.rt), rtAny = open.filter(x=>!x.a && x.rt);
+  const dueNow = open.filter(x=>x.due!=null && x.due<=now), soon = [...open.filter(x=>x.due!=null && x.due>now).sort((a,b)=>a.due-b.due), ...open.filter(x=>x.wait)], unset = open.filter(x=>!x.a && !x.rt), rtAny = open.filter(x=>!x.a && x.rt);
   const oz = waterOz(lg), goal = Number(waterGoalNow())||64;
   if(LITE.eat){
     const plist = eckFirst(pantryList(), LITE.day||key), picked = LITE.pick;
