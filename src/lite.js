@@ -91,6 +91,9 @@ function ateListHtml(key, panel){
   const lbl = key===ymd(new Date()) ? "Eaten today" : "Eaten that day";
   return panel ? `<details class="panel" data-litefold="ate" ${LITE_FOLDS.has("ate")?"open":""}><summary><b>${lbl}</b> <small class="muted">${ate.length}</small></summary>${rows}</details>` : `<div class="stack" style="gap:4px"><b>${lbl}</b>${rows}</div>`;
 }
+const liteMealPicks = id=>{ const mm = (S.myMeals||[]).find(x=>x.id===id), o = {}; if(!id) return o;
+  if(mm && (mm.items||[]).length) for(const x of mm.items){ const k = x.id||("n:"+x.n); o[k] = (o[k]||0)+(x.q||1); } else o["meal:"+id] = 1; return o; };
+const liteMealOut = id=>{ for(const [k,q] of Object.entries(liteMealPicks(id))){ const v = (LITE.pick[k]||0)-q; if(v>0.001) LITE.pick[k] = v; else delete LITE.pick[k]; } };
 const liteSavedMeal = ()=> LITE.meal ? (S.myMeals||[]).find(m=>m.id===LITE.meal && (m.items||[]).length) : null;
 const liteItems = ()=>{ const plist = pantryList(); return Object.entries(LITE.pick).map(([id,q])=>({id: id.startsWith("n:")?"":id, n:liteItemName(id, plist), q})); };
 const LITE_STEPS = [0.25,0.5,0.75,1,1.5,2,2.5,3,4,5,6,8,10];
@@ -507,14 +510,16 @@ function liteClick(t){
     navigator.geolocation.getCurrentPosition(pos=>{ S.loc = {lat:Math.round(pos.coords.latitude*100)/100, lon:Math.round(pos.coords.longitude*100)/100}; LITE_SET_OPEN = true; save(); render(); LITE_SET_OPEN = false; toast("Sunset is now set for where you are"); },
       ()=>toast("Couldn't get your location. Sunset stays a guess."), {timeout:15000, maximumAge:864e5}); return true; }
   if(t.dataset.liteeat){ const ev = (S.log[key]||{}).ev||{}; LITE = {eat:(LITE_MEALS.find(([m])=>!ev[m])||["s"])[0], pick:{}, other:"", meal:"", edit:-1, time:"", day:(key===ymd(new Date())?"":key)}; render(); window.scrollTo(0,0); return true; }
-  if(t.dataset.liteslot){ LITE.eat = t.dataset.liteslot; if(LITE.meal && LITE.edit<0){ LITE.meal = ""; LITE.pick = {}; } LITE.other = (document.getElementById("lite-other")||{}).value||""; render(); return true; }
+  if(t.dataset.liteslot){ LITE.eat = t.dataset.liteslot; if(LITE.meal && LITE.edit<0){ liteMealOut(LITE.meal); LITE.meal = ""; } LITE.other = (document.getElementById("lite-other")||{}).value||""; render(); return true; }
   const pk = t.closest && t.closest("[data-litepick]");
   if(pk){ const id = pk.dataset.litepick; LITE.pick[id] = (LITE.pick[id]||0)+1; LITE.other = (document.getElementById("lite-other")||{}).value||""; const y = window.scrollY; render(); window.scrollTo(0,y); return true; }
   const mp = t.closest && t.closest("[data-litemeal]");
   if(mp){ const id = mp.dataset.litemeal, mm = (S.myMeals||[]).find(x=>x.id===id), r = liteRecipe(id);
     LITE.other = (document.getElementById("lite-other")||{}).value||"";
-    if(LITE.meal===id){ LITE.meal = ""; LITE.pick = {}; }
-    else { LITE.meal = id; LITE.pick = {}; if(mm && (mm.items||[]).length) for(const x of mm.items) LITE.pick[x.id||("n:"+x.n)] = x.q||1; else LITE.pick["meal:"+id] = 1; }
+    /* Picking a meal adds its foods to what you already picked; picking another (or the same again) swaps out only that meal's foods. */
+    liteMealOut(LITE.meal);
+    if(LITE.meal===id) LITE.meal = "";
+    else { LITE.meal = id; for(const [k,q] of Object.entries(liteMealPicks(id))) LITE.pick[k] = (LITE.pick[k]||0)+q; }
     render(); window.scrollTo(0,0); return true; }
   if(t.dataset.liteplus||t.dataset.liteminus){ const id = t.dataset.liteplus||t.dataset.liteminus; LITE.pick[id] = liteStep(LITE.pick[id], t.dataset.liteplus?1:-1); if(LITE.pick[id]<=0) delete LITE.pick[id]; LITE.other = (document.getElementById("lite-other")||{}).value||""; render(); return true; }
   if(t.dataset.liteedit!==undefined){ const a = ((S.log[key]||{}).ate||[])[+t.dataset.liteedit]; if(!a) return true;

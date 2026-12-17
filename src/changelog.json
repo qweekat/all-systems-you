@@ -2,6 +2,20 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.37.0",
+   "date": "2026-12-16",
+   "items": [
+    "Bowel movements: new buttons Compacted and Dumping (added at the end if you changed your buttons before), and Size (Small, Medium, Large) as its own choice for each one."
+   ]
+  },
+  {
+   "v": "0.36.1",
+   "date": "2026-12-16",
+   "items": [
+    "Eating now: picking one of your meals adds its foods to what you already picked instead of wiping them. Picking a different meal swaps out only that meal's foods."
+   ]
+  },
+  {
    "v": "0.36.0",
    "date": "2026-12-14",
    "items": [
