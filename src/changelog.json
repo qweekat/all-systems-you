@@ -2,6 +2,13 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.38.0",
+   "date": "2026-12-21",
+   "items": [
+    "How today is going shows about how many grams of protein, and a By meal fold lists what each food counted as (protein, vegetable, fiber) with estimated grams, so you can see why something didn't count. Estimates are for one serving, from USDA FoodData Central; a label wins."
+   ]
+  },
+  {
    "v": "0.37.0",
    "date": "2026-12-16",
    "items": [

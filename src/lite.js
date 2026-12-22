@@ -243,7 +243,7 @@ const ECK_ALSO = { m_chickenstew: ["veg"], m_lambstew: ["veg"], m_bison: ["veg"]
 const ECK_WORDS = {
   prot: /\b(chicken|beef|bison|lamb|pork|turkey|fish|salmon|trout|cod|halibut|sardines?|tuna|eggs?|elk|venison|steak|meat|meatballs?|patt(?:y|ies)|shrimp|scallops?|protein|lentils?|chickpeas?|garbanzos?|tofu|tempeh)\b|(?<!green |snap |string )\bbeans?\b/i,
   veg: /\b(salad|greens|kale|chard|spinach|zucchini|squash|cucumbers?|broccoli|cauliflower|cabbage|bok choy|asparagus|lettuce|arugula|celery|veg(?:gie|etable)?s?|sweet potato(?:es)?|yams?|leeks?|beets?|mushrooms?|okra|brussels|green beans|snap peas|radish(?:es)?|fennel|artichokes?|collards?|onions?|shallots?|tomato(?:es)?|carrots?|bell peppers?|eggplants?|jicama|turnips?|rutabagas?)\b/i,
-  fib: /\b(beans?|lentils?|chickpeas?|garbanzos?|chia|flax(?:seed)?|psyllium|quinoa|buckwheat|seeds?|berr(?:y|ies)|kiwi|pacha)\b/i
+  fib: /\b(beans?|lentils?|chickpeas?|garbanzos?|chia|flax(?:seed)?|psyllium|quinoa|buckwheat|seeds?|berr(?:y|ies)|kiwi|pacha|walnuts?|pecans?|almonds?|hazelnuts?|nuts?|pepitas|oats?|oatmeal)\b/i
 };
 const ECK_NAMES = { veg: "Vegetables", prot: "Protein", fib: "Fiber" };
 /* grainsDinner: grains and oats are only suggested for dinner. On in this app; the shared app starts with it off (any food, any meal). */
@@ -276,10 +276,22 @@ const ECK_FIBER_ID = { driedbeans:7, m_beans:7, blackbeans:7.5, chickpeas:6, qui
   blueberries:1.8, blackberries:4, strawberries:1.5, cherries:1.5, orange:3, mango:1.5, papaya:1.4, plums:1, apricots:1, figs:1.5,
   watermelon:0.5, honeydew:0.7, banana:1.5, cacaonibs:4.5, bitterchoc:3, buckwheatflour:3, peaprotein:0 };
 const ECK_FIBER_WORD = { bean:7, lentil:7.8, chickpea:6, garbanzo:6, chia:4, flax:2, flaxseed:2, psyllium:5, quinoa:2.6, buckwheat:2.3, seed:2, berry:4, berri:4,
-  kiwi:2, pacha:2, spinach:2, chard:1.8, kale:1.3, collard:2.6, zucchini:1, squash:3.4, cucumber:0.5, broccoli:2.6, cauliflower:1.4, cabbage:1,
+  kiwi:2, pacha:2, walnut:2, pecan:2.7, almond:3.5, hazelnut:2.7, nut:2.5, pepita:1.7, oat:4, oatmeal:4, spinach:2, chard:1.8, kale:1.3, collard:2.6, zucchini:1, squash:3.4, cucumber:0.5, broccoli:2.6, cauliflower:1.4, cabbage:1,
   "bok choy":1, asparagu:1.8, lettuce:0.5, arugula:0.3, celery:0.8, leek:0.5, beet:1.7, mushroom:0.9, okra:2, brussel:2, "green bean":2, "snap pea":1.3,
   radish:0.9, fennel:1.4, artichoke:3, onion:1, shallot:0.5, tomato:1.2, carrot:2.3, "bell pepper":1.3, eggplant:1.2, jicama:3, turnip:1.5,
   rutabaga:2, "sweet potato":3.3, yam:3, salad:1.5, green:1.5, veg:2, veggie:2, vegetable:2, edamame:4 };
+/* Protein grams in one serving (3 oz cooked meat or fish, 1 egg, ½ cup beans, 1 scoop powder, 1 oz seeds), rounded from USDA FoodData Central.
+   An estimate, shown with "about". A label wins over these. */
+const ECK_PROT_ID = { chicken:22, bison:22, lamb:22, steak:23, beefcheek:22, groundbeef:21, beefstew:22, elk:23, groundlamb:21, duck:20, beefliver:23, chickenliver:21,
+  sablefish:16, trout:20, salmon:20, salmoncan:20, sardines:21, cod:19, mackerel:20, anchovies:20, tuna:22,
+  m_shredded:22, m_bison:20, m_patties:15, m_meatballs:20, m_barbacoa:22, m_chickenstew:20, m_lambstew:20, soupbones:5,
+  eggs:6, peaprotein:20, edamame:9, tofu:10, driedbeans:7.5, m_beans:7.5, blackbeans:7.5, chickpeas:7, cranberrybeans:8, adzuki:8.5,
+  quinoa:4, m_quinoa:4, buckwheat:3, m_buckwheat:3, yogurt:7, feta:4, mozz:6, creamcheese:1, hemp:10, pepitas:9, sunflower:6, walnuts:4, chia:2, sesame:1.6 };
+const ECK_PROT_WORD = { chicken:22, beef:22, bison:22, lamb:22, pork:22, turkey:22, steak:23, meat:22, elk:23, venison:23, duck:20, liver:23,
+  fish:20, salmon:20, trout:20, cod:19, halibut:20, tuna:22, sardine:21, shrimp:20, scallop:17, egg:6, bean:7.5, lentil:9, chickpea:7, garbanzo:7,
+  tofu:10, tempeh:15, meatball:20, patty:15, patti:15, protein:20 };
+/* Nuts and seeds add a little protein but don't make a protein meal on their own. */
+const ECK_NUT_PROT = { walnut:4, pecan:3, almond:6, hazelnut:4, nut:5, pepita:9, seed:5, oat:5, oatmeal:5, quinoa:4, lentil:9, bean:7.5 };
 const eckStem = w=>String(w).toLowerCase().replace(/(?:es|s)$/, "");
 /* Fiber grams in one serving of a pantry food: its label, else the table, else the words in its name. */
 function eckFiberOf(p){
@@ -302,18 +314,23 @@ function ECK_LABEL(it){
 }
 function ECK_READY(){ try{ return JSON.parse(localStorage.getItem("pantryplanner.ready")||"{}")||{}; }catch(_){ return {}; } }
 function eckTally(key){
-  const ate = ((S.log[key]||{}).ate)||[], t = { veg:0, fib:0, protMeals:new Set(), meals:new Set(), ids:new Set(), words:new Set(), unknown:[], labeled:[] };
+  const ate = ((S.log[key]||{}).ate)||[], t = { veg:0, fib:0, protG:0, protMeals:new Set(), meals:new Set(), ids:new Set(), words:new Set(), unknown:[], labeled:[], rows:[] };
+  /* rec: one line per food for the "By meal" list. Protein from a main meal counts toward meals with protein; a snack's adds grams only. */
+  const rec = (a, n, tags, pg, fg, veg)=>{ t.rows.push({m:a.m, t:a.t||"", n, tags:[...new Set(tags)], pg, fg, veg}); t.protG += pg; if(tags.includes("prot") && a.m!=="s") t.protMeals.add(a.m); };
   for(const a of ate){
     if(a.m!=="s") t.meals.add(a.m);
     for(const it of (a.items||[])){
-      const q = Number(it.q)||1;
+      const q = Number(it.q)||1, gs0 = eckGroups(it);
       if(it.id) t.ids.add(it.id);
       const lab = ECK_LABEL(it);
       if(lab){
-        if((Number(lab.protein)||0)*q >= ECK_PROT_G_()) t.protMeals.add(a.m);
-        t.fib += (Number(lab.fiber)||0)*q;
-        if(eckGroups(it).includes("veg")) t.veg += q;
-        t.labeled.push(it.n);
+        // Label numbers win. A label with no protein number falls back to what the food is (bison is still protein).
+        const pg = lab.protein!=null ? (Number(lab.protein)||0)*q : (ECK_PROT_ID[it.id]!=null ? ECK_PROT_ID[it.id]*q : gs0.includes("prot") ? 20*q : 0);
+        const isP = lab.protein!=null ? pg >= ECK_PROT_G_() : gs0.includes("prot");
+        const fg = lab.fiber!=null ? (Number(lab.fiber)||0)*q : eckFiberOf(it)*q, v = gs0.includes("veg") ? q : 0;
+        t.fib += fg; t.veg += v; t.labeled.push(it.n);
+        if(isP) t.protMeals.add(a.m); // a labeled protein counts even as a snack, as before
+        t.rows.push({m:a.m, t:a.t||"", n:it.n, tags:[...(isP?["prot"]:[]), ...(v?["veg"]:[]), ...(fg>=2?["fib"]:[])], pg, fg, veg:v, label:true}); t.protG += pg;
         continue;
       }
       // A whole meal from your plan counts what's in it: each vegetable about one serving (up to 3), fiber foods up to 2.
@@ -321,9 +338,10 @@ function eckTally(key){
       if(r && (r.ids||[]).length){
         const parts = r.ids.map(id=>({id, n:""})), has = g=>parts.filter(x=>eckGroups(x).includes(g)).length;
         for(const id of r.ids) t.ids.add(id);
-        t.veg += Math.min(3, has("veg"))*q; t.fib += r.ids.reduce((s,id)=>s+(ECK_FIBER_ID[id]||0), 0)*q;
-        if(has("prot") && a.m!=="s") t.protMeals.add(a.m);
+        const v = Math.min(3, has("veg"))*q, fg = r.ids.reduce((s,id)=>s+(ECK_FIBER_ID[id]||0), 0)*q, pg = r.ids.reduce((s,id)=>s+(ECK_PROT_ID[id]||0), 0)*q;
+        t.veg += v; t.fib += fg;
         if(!has("veg") && !has("fib") && !has("prot")) t.unknown.push(it.n);
+        rec(a, it.n, [...(has("prot")?["prot"]:[]), ...(v?["veg"]:[]), ...(has("fib")?["fib"]:[])], pg, fg, v);
         continue;
       }
       // Typed foods: find every food word, with or without commas ("beef spinach chard in bone broth" counts beef, spinach and chard).
@@ -333,19 +351,34 @@ function eckTally(key){
         const found = g=>[...new Set((txt.match(new RegExp(ECK_WORDS[g].source, "gi"))||[]).map(w=>w.toLowerCase().replace(/(?:es|s)$/, "")))];
         const v = found("veg"), f = found("fib"), p = found("prot");
         for(const w of [...v, ...f, ...p]) t.words.add(w);
-        t.veg += Math.min(4, v.length)*q; t.fib += [...new Set([...v, ...f])].reduce((s,w)=>s+(ECK_FIBER_WORD[w]||0), 0)*q;
-        if(p.length && a.m!=="s") t.protMeals.add(a.m);
+        const vq = Math.min(4, v.length)*q, fg = [...new Set([...v, ...f])].reduce((s,w)=>s+(ECK_FIBER_WORD[w]||0), 0)*q;
+        const pg = (p.length ? Math.max(...p.map(w=>ECK_PROT_WORD[w]||ECK_PROT_WORD[eckStem(w)]||15)) : Math.max(0, ...f.map(w=>ECK_NUT_PROT[w]||ECK_NUT_PROT[eckStem(w)]||0)))*q;
+        t.veg += vq; t.fib += fg;
         if(!v.length && !f.length && !p.length && !ECK_SEASON.test(txt)) t.unknown.push(it.n);
+        rec(a, it.n, [...(p.length?["prot"]:[]), ...(vq?["veg"]:[]), ...(fg>=2?["fib"]:[])], pg, fg, vq);
         continue;
       }
-      const gs = eckGroups(it);
+      const gs = gs0, fg = eckFiberOf(it)*q, v = gs.includes("veg") ? q : 0, pg = gs.includes("prot") ? (ECK_PROT_ID[it.id]!=null ? ECK_PROT_ID[it.id] : 20)*q : (ECK_PROT_ID[it.id]||0)*q;
       if(!gs.length) t.unknown.push(it.n);
-      if(gs.includes("veg")) t.veg += q;
-      t.fib += eckFiberOf(it)*q;
-      if(gs.includes("prot") && a.m!=="s") t.protMeals.add(a.m);
+      t.veg += v; t.fib += fg;
+      rec(a, it.n, [...(gs.includes("prot")?["prot"]:[]), ...(v?["veg"]:[]), ...(gs.includes("fib")||fg>=2?["fib"]:[])], pg, fg, v);
     }
   }
   return t;
+}
+/* One line per meal: what each food counted as, with about how much protein and fiber. */
+const ECK_TAGW = { prot:"protein", veg:"vegetable", fib:"fiber" };
+function eckByMealHtml(t){
+  if(!t.rows.length) return "";
+  const order = ["b","l","s","d"], by = {};
+  for(const r of t.rows) (by[r.m] = by[r.m]||[]).push(r);
+  const ms = Object.keys(by).sort((x,y)=>order.indexOf(x)-order.indexOf(y));
+  return `<details style="margin-top:8px"><summary><small>By meal: what counted</small></summary><div class="stack" style="gap:6px;margin-top:4px">${ms.map(m=>{
+    const rs = by[m], pg = rs.reduce((s,r)=>s+r.pg,0), fg = rs.reduce((s,r)=>s+r.fg,0), v = rs.reduce((s,r)=>s+r.veg,0);
+    return `<div><b>${esc((ECK_SLOTN[m]||m).replace(/^a /,"").replace(/^./,c=>c.toUpperCase()))}</b> <small class="muted">about ${Math.round(pg)} g protein · ${Math.round(fg)} g fiber · ${fmtQ(v)} veg</small>
+      <ul style="margin:2px 0 0;padding-left:18px">${rs.map(r=>`<li><small>${esc(r.n||"")}${r.tags.length?` <span class="muted">(${r.tags.map(g=>ECK_TAGW[g]).join(", ")}${r.pg>=1?", about "+Math.round(r.pg)+" g protein":""}${r.label?", from its label":""})</span>`:` <span class="muted">(not counted)</span>`}</small></li>`).join("")}</ul></div>`; }).join("")}
+    ${by.s && by.s.some(r=>r.tags.includes("prot") && !r.label)?`<small class="muted">Protein at a snack adds to your grams but not to "meals with protein".</small>`:""}
+    <small class="muted">Grams are estimates for one serving (3 oz meat or fish, 1 egg, ½ cup beans), from USDA FoodData Central. A food's label wins.</small></div></details>`;
 }
 /* Pantry foods for a group: ticked in the pantry, fit your rules, not already eaten that day. */
 function eckPantry(g, t){
@@ -382,7 +415,7 @@ function eatCheckHtml(key){
   ];
   const short = rows.filter(r=>r[1] < r[2]);
   const have = new Set(((S.addPlan||{})[tgt]||[]).map(x=>x.id));
-  const sum = rows.map(([g,v,goal,u])=>`${ECK_NAMES[g]} ${fmtQ(v)}/${goal}${u==="g"?" g":""}`).join(" · ");
+  const sum = rows.map(([g,v,goal,u])=>`${ECK_NAMES[g]} ${fmtQ(v)}/${goal}${u==="g"?" g":u==="meals"?" meals":""}`).join(" · ")+` · about ${Math.round(t.protG)} g protein`;
   const body = short.length ? short.map(([g,v,goal,u])=>{
     const opts = eckPantry(g, t);
     const need = goal - v;
@@ -399,7 +432,7 @@ function eatCheckHtml(key){
     <small class="muted">Foods with a label count by its numbers: ${ECK_PROT_G_()} g protein or more in what you ate counts as a protein meal (a snack too), and its fiber grams are added. Fiber grams for other foods: ${srcNote("usda-fdc")}${t.labeled.length?` Counted from labels today: ${esc([...new Set(t.labeled)].join(", "))}.`:""}</small>
     ${t.unknown.length?`<small class="muted">Not counted (I couldn't tell what group): ${esc([...new Set(t.unknown)].join(", "))}.</small>`:""}</div></details>`;
   const open = LITE_FOLDS.has("eck");
-  return planHtml + `<details class="panel" data-litefold="eck" ${open?"open":""}><summary><b>${isTmrw?"How today looked":"How today is going"}</b><br><small class="muted" style="white-space:normal">${sum}</small></summary>${body}${goalsHtml}</details>`;
+  return planHtml + `<details class="panel" data-litefold="eck" ${open?"open":""}><summary><b>${isTmrw?"How today looked":"How today is going"}</b><br><small class="muted" style="white-space:normal">${sum}</small></summary>${body}${eckByMealHtml(t)}${goalsHtml}</details>`;
 }
 function eckClick(t){
   const key = t.dataset.day || ymd(new Date());
