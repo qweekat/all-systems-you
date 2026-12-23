@@ -2,6 +2,15 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.38.1",
+   "date": "2026-12-22",
+   "items": [
+    "A snack with protein counts toward meals with protein.",
+    "Muffins, breads and crackers no longer count as vegetables. Without a label their protein and fiber show as unknown instead of a guess.",
+    "Protein ideas skip dried beans and flours and show ready-to-eat foods first."
+   ]
+  },
+  {
    "v": "0.38.0",
    "date": "2026-12-21",
    "items": [
