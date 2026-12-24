@@ -507,6 +507,10 @@ let LAPTOP = false; /* true on the computer itself, false on a paired phone */
 let FRESH = false; /* nothing saved yet anywhere: a brand-new copy, which opens the setup guide */
 function lsGet(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||"null"); }catch(e){ return null; } }
 function lsSet(v){ try{ localStorage.setItem(LS_KEY, JSON.stringify(v)); }catch(e){} }
+/* A new entry starts as a draft, off the daily lists, until something is typed into it. */
+const DRAFT_NAMES = ["New supplement", "New step"];
+function blankDraft(x){ const n = String(x.name||"").trim(); return (!n || DRAFT_NAMES.includes(n)) && !["dose","times","how","notes"].some(k=>String(x[k]||"").trim()); }
+function draftEdit(x, f){ if(!x.draft) return; if(f==="active" || !blankDraft(x)){ delete x.draft; if(f!=="active") x.active = true; } if(!String(x.name||"").trim()) x.name = x.id[0]==="r" ? "New step" : "New supplement"; }
 function merge(saved){
   const d = defaults(), d0 = defaults();
   if(!saved || typeof saved!=="object") return d;
@@ -548,6 +552,8 @@ function merge(saved){
   out.rules = Object.assign(defaultRules(), out.rules||{});
   out.leads = Object.assign({home:"10, 5", town:"40, 30"}, out.leads||{});
   out.rhythm = Object.assign(defaults().rhythm, out.rhythm||{}); out.rhythm.walkAfter = Object.assign({b:false,l:false,d:false}, (saved.rhythm||{}).walkAfter||{});
+  // A "New supplement" or "New step" that was added but never filled in stays off the daily lists (blankDraft).
+  for(const x of [...(out.supplements||[]), ...(out.routine||[])]) if(x.active && blankDraft(x)){ x.active = false; x.draft = true; }
   return out;
 }
 async function load(){
@@ -1453,7 +1459,7 @@ function editSummary(x, extra, off){
   const when = ts.length ? ts.map(niceTime).join(", ") : (x.whens && x.whens.length && typeof liteWhenSummary==="function") ? liteWhenSummary(x) : (n>1 ? n+" times a day" : "No time set");
   const often = x.alt ? "every other day" : (x.days&&x.days.length ? x.days.length+" days a week" : "");
   const bits = [x.dose, when, often, extra].filter(Boolean).join(" · ");
-  return `<b>${esc(x.name||"(no name)")}</b>${off?` <span class="chip dusk">${esc(off)}</span>`:""}${x.pending?` <span class="chip pending">Waiting on provider</span>`:""}<br><small class="muted">${esc(bits)}</small>`;
+  return `<b>${esc(x.name||(x.draft?(String(x.id)[0]==="r"?"New step":"New supplement"):"(no name)"))}</b>${off?` <span class="chip dusk">${esc(off)}</span>`:""}${x.pending?` <span class="chip pending">Waiting on provider</span>`:""}<br><small class="muted">${esc(bits)}</small>`;
 }
 function renderSupps(){
   let h = `<div class="stack"><section class="panel"><h2>Supplements and medicine</h2>
@@ -1463,7 +1469,7 @@ function renderSupps(){
     const bad = badTimes(s.times);
     h += `<details class="foldbox" data-editopen="s:${esc(s.id)}" ${EDIT_OPEN.has("s:"+s.id)?"open":""}><summary>${editSummary(s, s.asNeeded?"As needed"+(Number(s.maxPerDay)?", up to "+s.maxPerDay+" a day":""):"", s.active?"":"Not taking now")}</summary><div class="supp">
       <div class="grid2">
-        <label>Name<input type="text" id="s-name-${i}" data-s="${i}" data-f="name" value="${esc(s.name)}"></label>
+        <label>Name<input type="text" id="s-name-${i}" data-s="${i}" data-f="name" value="${esc(s.draft && DRAFT_NAMES.includes(s.name) ? "" : s.name)}" placeholder="New supplement"></label>
         <label>Dose<input type="text" id="s-dose-${i}" data-s="${i}" data-f="dose" value="${esc(s.dose)}" placeholder="e.g. 500 mg"></label>
         <label>Times<input type="text" id="s-times-${i}" data-s="${i}" data-f="times" value="${esc(s.times)}" placeholder="Not set"></label>
         <label>How to take it<input type="text" id="s-how-${i}" data-s="${i}" data-f="how" value="${esc(s.how)}" placeholder="e.g. with breakfast"></label>
@@ -1491,7 +1497,7 @@ function renderSupps(){
     const bad = badTimes(r.times);
     h += `<details class="foldbox" data-editopen="r:${esc(r.id)}" ${EDIT_OPEN.has("r:"+r.id)?"open":""}><summary>${editSummary(r, r.where==="town"?"In town":"", r.active?"":"Not doing now")}</summary><div class="supp">
       <div class="grid2">
-        <label>Name<input type="text" id="r-name-${i}" data-r="${i}" data-f="name" value="${esc(r.name)}"></label>
+        <label>Name<input type="text" id="r-name-${i}" data-r="${i}" data-f="name" value="${esc(r.draft && DRAFT_NAMES.includes(r.name) ? "" : r.name)}" placeholder="New step"></label>
         <label>Times<input type="text" id="r-times-${i}" data-r="${i}" data-f="times" value="${esc(r.times)}" placeholder="Not set"></label>
         <label>Where<select id="r-where-${i}" data-r="${i}" data-f="where"><option value="home" ${(r.where||"home")==="home"?"selected":""}>At home</option><option value="town" ${r.where==="town"?"selected":""}>In town</option></select></label>
       </div>
@@ -2018,7 +2024,7 @@ view.addEventListener("change",e=>{
   if(t.dataset.stock){ S.stock[t.dataset.stock]=Math.max(0,Number(t.value)||0); save(); renderWeek(); return; }
   if(t.dataset.done){ const lg = dayLog(t.dataset.day); if(t.checked){ lg.done[t.dataset.done]=true; undoMissed(t.dataset.day, t.dataset.done); } else delete lg.done[t.dataset.done]; syncFromTick(t.dataset.day, t.dataset.done, t.checked); save(); render(); return; }
   if(t.dataset.nudgesel){ const x = (t.dataset.s!==undefined ? S.supplements[+t.dataset.s] : S.routine[+t.dataset.r]); if(x){ x.nudgeDays = t.value; save(); render(); } return; }
-  if(t.dataset.r!==undefined){ const r=S.routine[+t.dataset.r]; r[t.dataset.f] = t.type==="checkbox"? t.checked : t.value; save(); if(t.type==="checkbox"||t.dataset.f==="times") renderSupps(); return; }
+  if(t.dataset.r!==undefined){ const r=S.routine[+t.dataset.r]; r[t.dataset.f] = t.type==="checkbox"? t.checked : t.value; draftEdit(r, t.dataset.f); save(); if(t.type==="checkbox"||t.dataset.f==="times") renderSupps(); return; }
   for(const [attr,list] of [["r","routine"],["s","supplements"]]){
     if(t.dataset[attr+"day"]!==undefined){ const x=S[list][+t.dataset[attr+"day"]], dw=+t.value; x.days=(x.days||[]).filter(v=>v!==dw); if(t.checked) x.days.push(dw); x.days.sort(); save(); renderSupps(); return; }
     if(t.dataset[attr+"every"]!==undefined){ const x=S[list][+t.dataset[attr+"every"]]; x.alt=false; x.days = t.checked ? [] : [0,1,2,3,4,5,6]; save(); renderSupps(); return; }
@@ -2026,7 +2032,7 @@ view.addEventListener("change",e=>{
     if(t.dataset[attr+"altfrom"]!==undefined){ const x=S[list][+t.dataset[attr+"altfrom"]]; if(parseYmd(t.value)) x.altFrom=t.value; save(); renderSupps(); return; }
     if(t.dataset[attr+"per"]!==undefined){ const x=S[list][+t.dataset[attr+"per"]]; x.perDay=Math.max(1,Math.min(4,Number(t.value)||1)); save(); renderSupps(); return; }
   }
-  if(t.dataset.s!==undefined){ const s=S.supplements[+t.dataset.s]; s[t.dataset.f] = t.type==="checkbox"? t.checked : t.value; save(); if(t.type==="checkbox"||t.dataset.f==="times") renderSupps(); return; }
+  if(t.dataset.s!==undefined){ const s=S.supplements[+t.dataset.s]; s[t.dataset.f] = t.type==="checkbox"? t.checked : t.value; draftEdit(s, t.dataset.f); save(); if(t.type==="checkbox"||t.dataset.f==="times") renderSupps(); return; }
   if(t.dataset.pfswap){ const A = S.autoPlan = S.autoPlan||{}, day = A[t.dataset.day] = A[t.dataset.day]||{};
     if(t.value) day[t.dataset.pfswap] = {id:t.value, mine:1}; else delete day[t.dataset.pfswap];
     save(); render(); return; }
@@ -2142,8 +2148,8 @@ view.addEventListener("click",async e=>{
     else { t.dataset.armed="1"; t.textContent="Tap again to remove"; }
     return;
   }
-  if(t.id==="addRoutine"){ const nid = "r"+Date.now(); EDIT_OPEN.add("r:"+nid); (S.routine=S.routine||[]).push({id:nid, name:"New step", how:"", times:"", days:[], active:true, pending:false, notes:"", where:"home"}); save(); renderSupps(); return; }
-  if(t.id==="addSupp"){ const nid = "s"+Date.now(); EDIT_OPEN.add("s:"+nid); S.supplements.push({id:nid, name:"New supplement", dose:"", times:"", how:"", binder:false, active:true, pending:false, notes:"", where:"home"}); save(); renderSupps(); return; }
+  if(t.id==="addRoutine"){ const nid = "r"+Date.now(); EDIT_OPEN.add("r:"+nid); (S.routine=S.routine||[]).push({id:nid, name:"", how:"", times:"", days:[], active:false, draft:true, pending:false, notes:"", where:"home"}); save(); renderSupps(); return; }
+  if(t.id==="addSupp"){ const nid = "s"+Date.now(); EDIT_OPEN.add("s:"+nid); S.supplements.push({id:nid, name:"", dose:"", times:"", how:"", binder:false, active:false, draft:true, pending:false, notes:"", where:"home"}); save(); renderSupps(); return; }
   if(t.id==="notifyBtn"){
     try{ const p = await Notification.requestPermission(); toast(p==="granted"?"Reminders on while this page is open":"This browser blocked reminders"); }
     catch(_){ toast("This browser can't show reminders here"); }

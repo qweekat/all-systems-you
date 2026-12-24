@@ -2,6 +2,14 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.38.2",
+   "date": "2026-12-23",
+   "items": [
+    "Tapping Add a supplement or Add a routine step no longer puts a blank \"New supplement\" on your daily list. It shows up there once you type a name or dose. A blank one already there is set to Not taking now.",
+    "A new supplement or routine step starts with an empty name box, with the name shown only as grey hint text."
+   ]
+  },
+  {
    "v": "0.38.1",
    "date": "2026-12-22",
    "items": [

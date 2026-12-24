@@ -1,2 +1,2 @@
-all systems you 0.38.1
-build 0.38.1-2026-12-23-68357fdb
+all systems you 0.38.2
+build 0.38.2-2026-12-24-d0eca105
