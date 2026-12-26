@@ -1181,6 +1181,24 @@ const SOURCES_LINK = ' (see the <a href="sources.html">Sources page</a>)';
    Add a diagnosis any time. Each one adds a food list to Foods to flag (every item can be turned off here or removed there)
    and questions for your doctor. Drafts until a clinician reviews them. */
 const DIAGNOSES = {
+  low_sodium: {
+    name: "Low sodium (low salt) diet",
+    short: "low sodium",
+    about: "For anyone told to cut back on salt, often for blood pressure, heart or kidney care. It flags foods that are usually very salty. Set your own daily limit under How today is going, if you have one.",
+    src: "the FDA's sodium guide, the American Heart Association, and USDA FoodData Central for amounts",
+    srcIds: ["fda-sodium", "aha-sodium", "usda-fdc"],
+    rules: [
+      ["cured", "limit", "Cured and deli meats", "bacon|ham|salami|pepperoni|prosciutto|deli meat|deli meats|lunch meat|lunchmeat|cold cuts|bologna|hot dog|hot dogs|sausage|sausages|jerky|corned beef|pastrami|smoked salmon|lox", "Cured and processed meats carry a lot of salt. Fresh chicken, fish or meat you season yourself instead."],
+      ["sauces", "limit", "Salty sauces and seasonings", "soy sauce|tamari|fish sauce|teriyaki|miso|bouillon|stock cube|stock cubes|seasoning salt|garlic salt|onion salt|celery salt|msg|monosodium glutamate|ketchup|barbecue sauce|bbq sauce|steak sauce|worcestershire", "A spoonful can hold a big part of a day's sodium. Use a little, or try lemon, lime, herbs and spices."],
+      ["canned", "limit", "Canned soup, broth and canned foods with salt", "canned soup|canned soups|soup mix|broth|stock|canned beans|canned vegetables|instant noodles|ramen|cup noodles|boxed mac and cheese|frozen dinner|frozen dinners|frozen meal|frozen meals", "Look for low sodium or no salt added on the label, and rinse canned beans."],
+      ["pickled", "limit", "Pickles, olives and brined foods", "pickle|pickles|pickled|olives|sauerkraut|kimchi|capers|brine|brined", "Brine is salt water. Keep these small."],
+      ["snacks", "limit", "Salty snacks", "chips|potato chips|tortilla chips|pretzels|crackers|salted nuts|popcorn|cheese puffs", "Unsalted nuts, fresh vegetables or plain popcorn you salt lightly instead."],
+      ["cheese", "limit", "Salty cheeses", "feta|parmesan|blue cheese|processed cheese|american cheese|cheese sauce|cottage cheese|halloumi", "Some cheeses are high in salt. Fresh mozzarella and swiss tend to be lower."],
+      ["fastfood", "limit", "Pizza, fast food and restaurant meals", "pizza|fast food|takeout|take-out|drive-thru|french fries", "Restaurant and packaged food is where most sodium comes from. Ask for sauce on the side."]
+    ],
+    tips: ["Most sodium comes from packaged and restaurant food, not the salt shaker.", "Read the label: 5% daily value or less per serving is low, 20% or more is high.", "Rinse canned beans and vegetables, and pick \"no salt added\" when you can.", "Season with herbs, spices, garlic, onion, lemon or lime, and vinegar."],
+    qs: ["How much sodium should I aim for each day?", "Should I watch potassium too, or any salt substitute?", "Do any of my medicines change how much salt I should eat?"]
+  },
   fatty_liver: {
     name: "Fatty liver (MASLD, once called NAFLD)",
     short: "fatty liver",

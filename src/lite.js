@@ -706,8 +706,8 @@ function satWeek(key){
   for(let i=0;i<7;i++){ const k = ymd(new Date(d0.getTime()-i*864e5)), d = satDay(k); w.red += d.red; w.fish += d.fish; w.cheese += d.cheese; if(d.cheese && d.red) w.cheeseRedDays++; }
   return w;
 }
-function ECK_EXTRA_SUM(key){ const G = satGoals(); if(!G.sat) return ""; return ` · about ${Math.round(satDay(key).g)}/${G.sat} g sat fat`; }
-function ECK_EXTRA(key){
+function satExtraSum(key){ const G = satGoals(); if(!G.sat) return ""; return ` · about ${Math.round(satDay(key).g)}/${G.sat} g sat fat`; }
+function satExtra(key){
   const G = satGoals();
   const sel = (k, lab, opts, v)=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400">${lab}<select data-eckgoal="${k}" style="width:auto">${opts.map(o=>`<option value="${o}" ${o===v?"selected":""}>${o===0?(k==="satFatG"?"Off":"Not set"):o}</option>`).join("")}</select></label>`;
   const setHtml = `<details><summary><small>Saturated fat and the week's mix${G.sat?": change":" (optional)"}</small></summary><div class="stack" style="gap:6px">
@@ -725,3 +725,47 @@ function ECK_EXTRA(key){
     <small class="muted">Last 7 days: ${line("red meat meals", w.red, G.red, true)} · ${line("fish meals", w.fish, G.fish, false)} · ${line("cheese", w.cheese, G.cheese, true)}${w.cheeseRedDays?` · cheese and red meat on the same day ${w.cheeseRedDays} time${w.cheeseRedDays>1?"s":""}`:""}</small>
     ${setHtml}</div>`;
 }
+
+/* Sodium. Off until you set a daily limit (eatGoals.sodiumMg). A label's sodium wins; otherwise a rough amount per serving for
+   foods that are usually salty, rounded from USDA FoodData Central. Foods you salt yourself aren't counted, so it's a floor, not a total. */
+const SOD_WORDS = [
+  [/\bfish sauce\b/i, 1400], [/\b(?:soy sauce|tamari)\b/i, 900], [/\bmiso\b/i, 600], [/\bteriyaki\b/i, 600], [/\b(?:bouillon|stock cubes?)\b/i, 900],
+  [/\bcanned soup\b|\bsoup\b|\bramen\b|\binstant noodles\b/i, 800], [/\bbroth\b|\bstock\b/i, 700], [/\bfrozen (?:dinner|meal)s?\b/i, 700],
+  [/\bham\b|\bcorned beef\b|\bpastrami\b/i, 900], [/\b(?:deli|lunch) ?meats?\b|\bcold cuts\b|\bsalami\b|\bpepperoni\b|\bprosciutto\b/i, 500],
+  [/\bhot dogs?\b|\bsausages?\b/i, 500], [/\bbacon\b/i, 350], [/\bsmoked salmon\b|\blox\b/i, 600], [/\bjerky\b/i, 450],
+  [/\bpizza\b/i, 650], [/\bburritos?\b/i, 900], [/\bfrench fries\b|\bfries\b/i, 300], [/\bflour tortillas?\b/i, 400],
+  [/\bpickles?\b/i, 300], [/\bolives\b/i, 250], [/\bsauerkraut\b|\bkimchi\b/i, 450],
+  [/\bcottage cheese\b/i, 400], [/\bfeta\b/i, 320], [/\bparmesan\b/i, 450], [/\bblue cheese\b/i, 350], [/\bcheese\b/i, 180],
+  [/\bcanned beans\b/i, 400], [/\bcanned tuna\b|\btuna\b/i, 300], [/\bsardines?\b/i, 300], [/\bcanned salmon\b/i, 300],
+  [/\bchips\b|\bpretzels\b|\bcrackers\b/i, 200], [/\bsalsa\b/i, 200], [/\bketchup\b|\bbarbecue sauce\b|\bbbq sauce\b/i, 170], [/\bbread\b|\btoast\b/i, 150]
+];
+function sodLabel(it){
+  let c = []; try{ c = (JSON.parse(localStorage.getItem("pantryplanner.v1")||"{}").custom)||[]; }catch(_){}
+  const n = String(it.n||"").trim().toLowerCase(), x = c.find(x=>x.id===it.id) || c.find(x=>x.n && x.n.trim().toLowerCase()===n);
+  const v = x && x.label && x.label.sodium; return v==null || v==="" || isNaN(+v) ? null : +v;
+}
+function sodOf(it){
+  const q = Number(it.q)||1, lab = sodLabel(it); if(lab!=null) return lab*q;
+  let txt = String(it.n||"").replace(/\b(?:low|reduced)[- ]sodium\b[^,;]*|\bno salt added\b[^,;]*|\bunsalted\b[^,;]*/gi, " "), mg = 0;
+  for(const [re, v] of SOD_WORDS) if(re.test(txt)){ mg += v; txt = txt.replace(new RegExp(re.source, "gi"), " "); }
+  return mg*q;
+}
+function sodDay(key){
+  const out = { mg:0, top:[] };
+  for(const a of (((S.log[key]||{}).ate)||[])) for(const it of (a.items||[])){ const mg = sodOf(it); out.mg += mg; if(mg>=200) out.top.push([it.n, mg]); }
+  return out;
+}
+const sodGoal = ()=> Number((S.eatGoals||{}).sodiumMg)||0;
+function sodExtra(key){
+  const G = sodGoal(), opts = [0,1000,1500,2000,2300,3000];
+  const setHtml = `<details><summary><small>Sodium${G?": change":" (optional)"}</small></summary><div class="stack" style="gap:6px">
+    <label style="display:flex;gap:8px;align-items:center;font-weight:400">Sodium a day (mg), at most<select data-eckgoal="sodiumMg" style="width:auto">${opts.map(o=>`<option value="${o}" ${o===G?"selected":""}>${o?o:"Off"}</option>`).join("")}</select></label>
+    <small class="muted">Off until you pick a number. Ask your care team what fits you. A label's sodium wins. Other amounts are rough, per serving, for foods that are usually salty (USDA FoodData Central). Salt you add yourself isn't counted.</small></div></details>`;
+  if(!G) return `<div style="margin-top:8px">${setHtml}</div>`;
+  const d = sodDay(key), over = d.mg > G, top = d.top.sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n,mg])=>`${esc(n)} about ${Math.round(mg/10)*10} mg`).join(", ");
+  return `<div class="stack" style="gap:4px;margin-top:8px"><b>Sodium: at least ${Math.round(d.mg/10)*10} of ${G} mg${over?" (over)":""}</b>
+    ${top?`<small class="muted">Most from: ${top}.${over?" Fresh foods you season yourself, and \"no salt added\" cans, usually keep it lower.":""}</small>`:""}
+    ${setHtml}</div>`;
+}
+function ECK_EXTRA_SUM(key){ const G = sodGoal(); return satExtraSum(key) + (G ? ` · at least ${Math.round(sodDay(key).mg/10)*10}/${G} mg sodium` : ""); }
+function ECK_EXTRA(key){ return satExtra(key) + sodExtra(key); }

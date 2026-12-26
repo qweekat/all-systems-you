@@ -237,6 +237,7 @@ function setupBody(id){
     ${(()=>{ const G = Object.assign({veg:5, protMeals:3, fiberG:0, grainsDinner:0, protG:15}, S.eatGoals||{}), rampG = typeof fiberInfo==="function" ? parseInt(fiberInfo(new Date()).target)||0 : 0;
       return `<div class="grid2">${[["veg","Vegetable servings a day",1,10],["protMeals","Meals with protein",1,4],["protG","Grams of protein (from a label) that count as a protein meal",5,40]].map(([k,l,a,b])=>`<label>${l}<select data-eckgoal="${k}">${Array.from({length:b-a+1},(_,i)=>a+i).map(v=>`<option value="${v}" ${Number(G[k])===v?"selected":""}>${v}</option>`).join("")}</select></label>`).join("")}<label>Fiber goal (g a day)<select data-eckgoal="fiberG">${[0,15,20,25,30,35,40,45,50].map(v=>`<option value="${v}" ${v===(Number(G.fiberG)||0)?"selected":""}>${v ? v+" g" : rampG ? `Follow my fiber ramp (${rampG} g now)` : "30 g"}</option>`).join("")}</select></label></div>
       <label style="max-width:20rem">Saturated fat a day <small class="muted" style="font-weight:400">optional, off until you pick one</small><select data-eckgoal="satFatG">${[0,8,10,12,13,15,18,20].map(v=>`<option value="${v}" ${v===(Number(G.satFatG)||0)?"selected":""}>${v?v+" g":"Off"}</option>`).join("")}</select></label>
+      <label style="max-width:20rem">Sodium a day <small class="muted" style="font-weight:400">optional, off until you pick one. Ask your care team what fits you.</small><select data-eckgoal="sodiumMg">${[0,1000,1500,2000,2300,3000].map(v=>`<option value="${v}" ${v===(Number(G.sodiumMg)||0)?"selected":""}>${v?v+" mg":"Off"}</option>`).join("")}</select></label>
       <label style="max-width:20rem">After a high-fiber meal, wait before supplements and medicines <small class="muted" style="font-weight:400">minutes, optional. Adds a High fiber now button to Lite. Ask your care team what gap fits.</small><input type="number" min="0" max="600" data-rulep="fiberMealMin" value="${(S.rules||{}).fiberMealMin??""}" placeholder="Off"></label>
       <div class="su-grid">${suCk(`data-eckgrain="1"`, !!G.grainsDinner, "Keep grains and oats for dinner?", "Off: any food can be suggested for any meal. On: grains and oats are only suggested for dinner.")}</div>`; })()}
     <small class="muted">Fasting windows, walks after meals and other daily rhythm options are under More, then Times &amp; reminders. Check fasting with your care team first, especially with diabetes medicines.</small>`;
@@ -284,7 +285,7 @@ function setupBody(id){
       ${suCk(`data-pbool="oven"`, S.oven, "I have an oven")}
       ${suCk(`data-su-freezer="1"`, S.freezer!==false, "I have a freezer", "Batch cooking freezes meals and reminds you the night before to move them to the fridge.")}
     </div>
-    <small class="muted">The cook day is when the app plans a batch cooking session. Change any of this under More, then Times &amp; reminders.</small>`;
+    <small class="muted">The cook day is when the app plans a batch cooking session. Change any of this under More, then Times &amp; reminders. To keep cook days from getting boring, you can also make 4 to 6 batch cooking menus to pick from in the Pantry, under Meals, then Batch cooking.</small>`;
   if(id==="pantry"){
     const have = setupPantryHave();
     return `

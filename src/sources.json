@@ -545,6 +545,30 @@
    ],
    "status": "cited",
    "note": "Fiber can make other medicines work less well, so they are usually spaced a few hours apart. Used for High fiber now."
+  },
+  {
+   "id": "fda-sodium",
+   "title": "Sodium in Your Diet",
+   "org": "U.S. Food and Drug Administration",
+   "kind": "Web page",
+   "url": "https://www.fda.gov/food/nutrition-education-resources-materials/sodium-your-diet",
+   "topics": [
+    "Low sodium"
+   ],
+   "status": "cited",
+   "note": "Where sodium comes from, and how to read the % daily value on a label."
+  },
+  {
+   "id": "aha-sodium",
+   "title": "How much sodium should I eat per day?",
+   "org": "American Heart Association",
+   "kind": "Web page",
+   "url": "https://www.heart.org/en/healthy-living/healthy-eating/eat-smart/sodium/how-much-sodium-should-i-eat-per-day",
+   "topics": [
+    "Low sodium"
+   ],
+   "status": "cited",
+   "note": "Daily sodium limits and the foods that carry the most salt. Your own limit comes from your care team."
   }
  ]
 }

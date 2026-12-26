@@ -2,6 +2,19 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.40.0",
+   "date": "2026-12-26",
+   "items": [
+    "New, optional: a low sodium (low salt) diet under My diagnoses. Turn it on to flag foods that are usually very salty, like deli meats, soy sauce, canned soup, pickles and salty snacks.",
+    "Optional sodium limit under How today is going and in setup. It stays off until you pick a number, and a label's sodium is used when there is one.",
+    "New, optional: batch cooking menus. Under Meals, then Batch cooking, make 4 to 6 cook-day menus and pick whichever you like each week. Each menu is one pot and one side from your batch recipes, following your food rules: foods your rules don't flag come first, a keep-small food comes up about twice a month at most, and anything you avoid or don't eat is left out. The menu you haven't made the longest is suggested, and Cook this puts it on your shopping list.",
+    "Batch menus can be printed (the recipes plus what you still need to buy) and edited: swap any part for another batch recipe that fits your rules, including recipes you added yourself, or add a menu of your own. A menu that stops fitting after you change your rules says so.",
+    "Recipes can keep their web link: paste it when you import a recipe, and the meal card gets an Open the original recipe button. Get it from the link reads the recipe when the website allows it. Most don't, so there are short steps for copying the site's print page instead.",
+    "Every recipe card has Make my version. When a recipe doesn't fit your food rules (a mold diet, an allergy, a list you follow), the button says Suggest changes to fit my rules: it opens a copy that shows what doesn't fit, why, and swaps you can tap. The original recipe stays as it is.",
+    "Batch menus plan around everyone who shares meals (from the Household page): the shared pot leaves out anything someone at the table avoids, and each person's own add-ons go on their plate. You can switch this off to plan just for yourself."
+   ]
+  },
+  {
    "v": "0.39.0",
    "date": "2026-12-25",
    "items": [

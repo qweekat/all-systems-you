@@ -11,7 +11,7 @@ Read this first. It saves relearning the app every session.
 ## Source files (`src/`)
 - `helper.html`: the main app (Today, Quick, reports, settings, the bowel movements section and the rest).
 - `lite.js`: the Lite tab, injected into helper. `onboarding.js`: the setup wizard, which must cover every new feature. `aftervisit.js`, `ai-helper.js`, `phone.js`, `adapter-phone.js`, `phone_patch.py`: other modules and the phone build.
-- `pantry.template.html`: the pantry, meals and shopping list. `checker.html`: the meal checker, where `STARTER_PACKS` entries are `[level, regex, label, why, [source ids]]` with levels ok/avoid/ask/limit/note.
+- `pantry.template.html`: the pantry, meals and shopping list. Batch menus (`state.rot`, `rotBuild`, `rotHtml`) are optional, picked in any order, and follow the user's rules. With Household people at the table, menus also plan around them (`rotLvlAll`, `rotHH`). `openFix(id)` opens any recipe as a copy in the import checker with swaps (`subsFor`). Recipes can keep a `url`. `checker.html`: the meal checker, where `STARTER_PACKS` entries are `[level, regex, label, why, [source ids]]` with levels ok/avoid/ask/limit/note.
 - `sources.json`: every resource used must be cited here and shown in the app. `changelog.json`: `{changes:[{v, date, items}]}`, newest first, and its top entry is the app version.
 - `build.py`: `python3 src/build.py app` builds into `app/`, which then becomes `docs/`.
 

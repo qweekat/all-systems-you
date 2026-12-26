@@ -116,7 +116,11 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
 .empty { color: var(--muted); font-style: italic; }
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 16px; border-radius: 8px; font-weight: 700; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .toast.show { opacity: 1; }
+#rotPrint { display: none; }
 @media print {
+  body.printing-rot > *:not(#rotPrint) { display: none !important; }
+  body.printing-rot #rotPrint { display: block !important; }
+  #rotPrint .rotShop { list-style: none; padding-left: 0; columns: 2; }
   body { background: #fff; color: #000; }
   .wrap > *:not(#p-plan), #p-plan > *:not(.split), .split > .card:first-child, .no-print { display: none !important; }
   #p-plan { display: block !important; }
@@ -234,6 +238,9 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       <div class="row spread"><h2>Import a recipe</h2>
         <label class="btn sm">Open a recipe file<input type="file" id="imp-file" accept=".txt,.md,.html,.htm,text/plain,text/markdown,text/html" hidden></label></div>
       <p class="small muted">Paste a recipe from a website, email or cookbook, or open a text file. The app checks every ingredient and step against your food rules and suggests safe swaps. For a PDF or photo, copy the text out first.</p>
+      <div class="row"><input type="url" id="imp-url" placeholder="Recipe link (optional), like https://..." aria-label="Recipe link" style="flex:1;min-width:200px"><button class="btn sm ghost" id="btn-imp-url">Get it from the link</button></div>
+      <p class="small muted" id="imp-url-note" style="margin:2px 0 6px">The link is saved with the recipe, so you can open the original any time. Many websites don't let other apps read their pages. If that happens, open the link, copy the recipe and paste it below.</p>
+      <details class="small" style="margin:0 0 6px"><summary>Easiest way to bring in a recipe from a website</summary><ol style="margin:4px 0;padding-left:20px"><li>On the recipe page, tap <b>Print</b> or <b>Print recipe</b> (often near the top of the recipe card). That page has just the recipe, without the ads and story.</li><li>Select all the text on that page and copy it. On a phone, press and hold on the text, then Select all.</li><li>Paste it in the box below and tap <b>Check this recipe</b>. Paste the page's link above too, so it's saved with it.</li></ol><p style="margin:2px 0">A saved PDF can't be read here yet. Open the PDF, copy its text and paste it instead.</p></details>
       <textarea id="imp-text" placeholder="Paste the whole recipe here: title, ingredients and steps"></textarea>
       <div class="row"><button class="btn primary" id="btn-imp-check">Check this recipe</button><button class="btn ghost sm" id="btn-imp-clear">Clear</button></div>
       <div id="imp-result" class="panel"></div>
@@ -1331,6 +1338,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     }
     if (r.shared) pills.push('<span class="pill plain">shared base</span>');
     if (r.mine) pills.push('<span class="pill plain">my meal</span>');
+    if (r.url && /^https?:\/\//i.test(r.url)) pills.push(`<a class="pill plain" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">Open the original recipe</a>`);
     const cookList = [...nd.cook].map(b => {
       const g = baseGaps(b).length;
       return `<b>${esc(RECIPE[b].n)}</b> ${g ? `<span class="muted">(needs ${g} item${g > 1 ? 's' : ''})</span>` : '<span class="muted">(you have everything)</span>'}`;
@@ -1358,6 +1366,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       <details><summary>Ingredients and steps</summary><ul>${ingList}</ul>${r.steps ? `<p class="small" style="margin-top:6px;white-space:pre-line">${esc(r.steps)}</p>` : ''}</details>
       <div class="row">
         <button class="btn sm ${inPlan ? '' : 'primary'}" data-add="${r.id}">Add to plan</button>
+        ${fit.lvl === 'avoid' || fit.lvl === 'ask' || fit.lvl === 'limit' ? `<button class="btn sm" data-fixr="${r.id}">Suggest changes to fit my rules</button>` : `<button class="btn sm ghost" data-fixr="${r.id}">Make my version</button>`}
         <button class="btn sm ghost" data-noeat="${r.id}">I don't eat this</button>
         ${inPlan ? `<span class="small muted">In plan ×${inPlan}</span>` : ''}
       </div>
@@ -1435,11 +1444,106 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       ['Missing more', scored.filter(x => x.buy > 2)],
       ["Doesn't fit your food rules (each card says why; change rules under More > My rules)", all.filter(x => x.off)],
     ];
-    document.getElementById('meal-groups').innerHTML = groups.filter(g => g[1].length).map(([h, xs]) =>
+    document.getElementById('meal-groups').innerHTML = (state.filter === 'batch' ? rotHtml() : '') + groups.filter(g => g[1].length).map(([h, xs]) =>
       `<div class="section-h"><h2>${h}</h2><span class="small muted">${xs.length}</span></div><div class="grid">${xs.map(x => mealCard(x.r)).join('')}</div>`
     ).join('') + (state.filter === 'all' ? '<p class="small muted">Batch-cooking recipes are under the Batch cooking filter.</p>' : '')
       + (Object.keys(NOEAT).length ? `<p class="small muted">Not suggested, because you don't eat them: ${Object.entries(NOEAT).map(([id, n]) => (state.noEat || {})[id] ? `${esc(n)} <button class="btn sm ghost" data-noeatback="${esc(id)}">bring back</button>` : esc(n)).join(', ')}.${list0.length > list.length ? ` ${list0.length - list.length} meal${list0.length - list.length === 1 ? '' : 's'} hidden.` : ''}</p>` : '');
   }
+  // ---------- Rotating batch menus (optional, off until you make them) ----------
+  // state.rot = {menus: [[recipe ids], ...], made: {menu index: 'YYYY-MM-DD'}, limits: ['YYYY-MM-DD', ...]}. You pick a menu each cook day,
+  // in any order. Each menu is one pot and one side from your batch recipes. Your food rules decide: recipes your rules flag as avoid,
+  // or that you don't eat, never go in. Recipes with nothing flagged come first, and a menu holds at most one keep-small recipe.
+  // Keep-small menus are spaced to about twice a month: after 2 in 30 days, the suggestion skips them.
+  const rotYmd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  const rotLvl = id => RECIPE[id] ? rotLvlAll(RECIPE[id]) : '';
+  const rotHasLimit = m => m.some(id => rotLvl(id) === 'limit');
+  // Household: when people share meals (Household page), menus plan around everyone. A recipe anyone at the table avoids stays out
+  // of the shared pot; their keep-small foods count as keep-small; each person's own add-ons still go on their plate.
+  const rotHH = r => HH.tableLines(hhText(r), HHH);
+  const rotHHLvl = r => { const L = rotHH(r).flatMap(p => p.hits.map(h => h.level)); return L.includes('avoid') ? 'avoid' : L.includes('ask') ? 'ask' : L.includes('limit') ? 'limit' : ''; };
+  const rotHHOn = () => HH.atTable(HHH).length > 0 && !(state.rot && state.rot.meOnly);
+  const rotLvlAll = r => { const a = recipeHits(r).lvl, b = rotHHOn() ? rotHHLvl(r) : ''; return [a, b].includes('avoid') ? 'avoid' : [a, b].includes('limit') ? 'limit' : a || b; };
+  function rotBuild(count) {
+    NOEAT = noEatAll();
+    const pool = Object.values(RECIPE).filter(r => r.t === 'batch' && !noEatR(r)).map(r => ({ r, lvl: rotLvlAll(r) })).filter(x => x.lvl !== 'avoid');
+    const rank = x => x.lvl === 'limit' ? 2 : x.lvl ? 1 : 0, used = {}, menus = [];
+    const big = x => /soup|stew|chili|curry|pot|beans?/i.test(x.r.n) && !/grain|rice|quinoa/i.test(x.r.n);
+    for (let w = 0; w < count; w++) {
+      const menu = []; let limitUsed = false;
+      for (const want of [big, x => !big(x)]) {
+        const ok = x => !menu.includes(x.r.id) && !(limitUsed && rank(x) === 2);
+        const by = (a, b) => (used[a.r.id] || 0) - (used[b.r.id] || 0) || rank(a) - rank(b) || a.r.n.localeCompare(b.r.n);
+        const pick = pool.filter(x => want(x) && ok(x)).sort(by)[0] || pool.filter(ok).sort(by)[0];
+        if (!pick) continue;
+        menu.push(pick.r.id); used[pick.r.id] = (used[pick.r.id] || 0) + 1; if (rank(pick) === 2) limitUsed = true;
+      }
+      if (menu.length) menus.push(menu);
+    }
+    state.rot = { menus, made: {}, limits: (state.rot && state.rot.limits) || [], meOnly: !!(state.rot && state.rot.meOnly) };
+  }
+  function rotPool() { NOEAT = noEatAll(); return Object.values(RECIPE).filter(r => r.t === 'batch' && !noEatR(r) && rotLvlAll(r) !== 'avoid').sort((a, b) => a.n.localeCompare(b.n)); }
+  let ROT_EDIT = -1;
+  function rotEditHtml(i) {
+    const menu = state.rot.menus[i] || [], pool = rotPool(), slots = menu.length ? menu.concat(['']) : ['', ''];
+    const opt = (sel) => `<option value="">(none)</option>` + pool.map(r => `<option value="${r.id}"${r.id === sel ? ' selected' : ''}>${esc(r.n)}${rotLvlAll(r) === 'limit' ? ' (keep-small)' : ''}${r.mine ? ' (yours)' : ''}</option>`).join('');
+    return `<div class="card" style="margin:6px 0;padding:8px"><b class="small">Edit menu ${String.fromCharCode(65 + i)}</b>
+      <p class="small muted" style="margin:2px 0">Pick any batch recipe that fits your rules, including ones you added yourself (set their type to Batch cooking).</p>
+      ${slots.map((id, k) => `<label class="small" style="display:block;margin:4px 0">${k === 0 ? 'Main pot' : k === 1 ? 'Side' : 'Another batch (optional)'} <select data-rotslot="${k}">${opt(id)}</select></label>`).join('')}
+      <div class="row"><button class="btn sm primary" data-rotsave="${i}">Save my version</button><button class="btn sm ghost" data-rotcancel="1">Cancel</button>${state.rot.menus.length > 1 ? `<button class="btn sm ghost" data-rotdel="${i}">Delete this menu</button>` : ''}</div></div>`;
+  }
+  function rotPrint(i) {
+    const menu = (state.rot.menus[i] || []).map(id => RECIPE[id]).filter(Boolean); if (!menu.length) return;
+    const buy = new Map();
+    for (const r of menu) for (const [id, xs] of needs(r).buy) { const cur = buy.get(id) || []; buy.set(id, cur.concat(xs.map(x => x[0]).filter(Boolean))); }
+    const ingLine = e => `${e[1] ? esc(e[1]) + ' ' : ''}${idsOf(e).map(id => esc(ITEM[id]?.n || id)).join(' or ')}${e[2] === 'opt' ? ' (optional)' : ''}`;
+    let el = document.getElementById('rotPrint'); if (!el) { el = document.createElement('div'); el.id = 'rotPrint'; document.body.appendChild(el); }
+    el.innerHTML = `<h1>Batch cooking: menu ${String.fromCharCode(65 + i)}</h1>` + menu.map(r => `<h2>${esc(r.n)}</h2><ul>${r.ings.filter(e => e[2] !== 'others').map(e => `<li>${ingLine(e)}</li>`).join('')}</ul>${r.steps ? `<p>${esc(r.steps)}</p>` : ''}`).join('')
+      + `<h2>Shopping list</h2>${buy.size ? `<ul class="rotShop">${[...buy].map(([id, a]) => `<li>☐ ${esc(ITEM[id]?.n || id)}${a.length ? ' (' + esc(a.join(' + ')) + ')' : ''}</li>`).join('')}</ul>` : '<p>You have everything in your pantry.</p>'}`
+      + (rotHHOn() ? menu.map(r => HH.tableHtml(hhText(r), HHH, { title: 'At the table: ' + r.n })).join('') : '')
+      + `<p style="font-size:9pt">Checked against your food rules${rotHHOn() ? ' and everyone at the table' : ''} on ${new Date().toLocaleDateString()}. Not medical advice.</p>`;
+    document.body.classList.add('printing-rot'); window.print(); setTimeout(() => document.body.classList.remove('printing-rot'), 500);
+  }
+  function rotLimitsRecent() { const cut = rotYmd(new Date(Date.now() - 30 * 864e5)); return ((state.rot || {}).limits || []).filter(d => d >= cut).length; }
+  function rotSuggest() {
+    const r = state.rot, m = r.made || {}, full = rotLimitsRecent() >= 2;
+    let best = -1;
+    r.menus.forEach((menu, i) => { if (full && rotHasLimit(menu) && r.menus.some(x => !rotHasLimit(x))) return; if (best < 0 || (m[i] || '') < (m[best] || '')) best = i; });
+    return Math.max(best, 0);
+  }
+  function rotHtml() {
+    const r = state.rot;
+    if (!r || !r.menus || !r.menus.length) return `<div class="card" style="margin-bottom:12px"><h3>Batch cooking menus (optional)</h3>
+      <p class="small muted">Make 4 to 6 cook-day menus to pick from, so the same pots don't get boring. Each menu is one pot and one side from your batch recipes, and your food rules decide what's allowed. Foods your rules don't flag come first, a keep-small food shows up at most about twice a month, and anything you avoid or don't eat is left out. Pick whichever menu you like each week.</p>
+      <div class="row">${[4, 5, 6].map(n => `<button class="btn sm ghost" data-rotmake="${n}">Make ${n} menus</button>`).join('')}</div></div>`;
+    const sug = rotSuggest(), today = rotYmd(new Date()), full = rotLimitsRecent() >= 2;
+    const ago = d => { if (!d) return 'not made yet'; const k = Math.round((new Date(today) - new Date(d)) / 864e5); return k <= 0 ? 'made today' : k < 14 ? `made ${k} days ago` : `made ${Math.round(k / 7)} weeks ago`; };
+    return `<div class="card" style="margin-bottom:12px"><h3>Your batch cooking menus</h3>
+      ${HH.atTable(HHH).length ? `<p class="small" style="margin:2px 0"><label><input type="checkbox" data-rotme="1" ${r.meOnly ? '' : 'checked'}> Plan around everyone who shares meals (${esc(HH.atTable(HHH).map(p => p.name).join(', '))})</label><br><span class="muted">The shared pot leaves out anything someone at the table avoids. Each person's own add-ons go on their plate. Tap Make new menus after changing this.</span></p>` : ''}
+      <p class="small muted">Pick any menu for this cook day. The one you haven't made the longest is suggested${full ? ', and menus with a keep-small food wait, since you had two in the last 30 days' : ''}.</p>
+      ${r.menus.map((menu, i) => `<div class="row" style="align-items:center;gap:8px;margin:4px 0${i === sug ? ';font-weight:700' : ''}"><span class="small" style="flex:1">${String.fromCharCode(65 + i)}. ${menu.map(id => esc((RECIPE[id] || {}).n || id)).join(' + ')}${rotHasLimit(menu) ? ' <span class="muted">(has a keep-small food)</span>' : ''}${menu.some(id => !RECIPE[id] || rotLvl(id) === 'avoid' || noEatR(RECIPE[id])) ? ' <b style="color:var(--bad,#b00020)">(something here no longer fits your rules: edit it)</b>' : ''}${(r.edited || {})[i] ? ' <span class="muted">(your version)</span>' : ''} <span class="muted">· ${ago((r.made || {})[i])}${i === sug ? ' · suggested' : ''}</span></span><button class="btn sm ${i === sug ? 'primary' : 'ghost'}" data-rotadd="${i}">Cook this</button><button class="btn sm ghost" data-rotedit="${i}">Edit</button><button class="btn sm ghost" data-rotprint="${i}">Print</button></div>${ROT_EDIT === i ? rotEditHtml(i) : ''}`).join('')}
+      <div class="row" style="margin-top:6px"><button class="btn sm ghost" data-rotnew="1">Add a menu</button><button class="btn sm ghost" data-rotmake="${r.menus.length}">Make new menus</button><button class="btn sm ghost" data-rotoff="1">Stop using menus</button></div>
+      <p class="small muted" style="margin-top:6px">Cook this puts that menu's batches on your plan and shopping list. Print gives one page with the recipes and what you still need to buy. Edit swaps any part for another batch recipe that fits your rules, yours included. Make new menus starts fresh (your edits are replaced).</p></div>`;
+  }
+  document.getElementById('meal-groups').addEventListener('click', e => {
+    const t = e.target;
+    if (t.dataset.rotme) { state.rot.meOnly = !t.checked; save(); renderMeals(); return; }
+    if (t.dataset.rotprint) { rotPrint(Number(t.dataset.rotprint)); return; }
+    if (t.dataset.rotedit) { ROT_EDIT = Number(t.dataset.rotedit); renderMeals(); return; }
+    if (t.dataset.rotcancel) { ROT_EDIT = -1; renderMeals(); return; }
+    if (t.dataset.rotnew) { const pool = rotPool(); state.rot.menus.push(pool.slice(0, 1).map(r => r.id)); ROT_EDIT = state.rot.menus.length - 1; save(); renderMeals(); return; }
+    if (t.dataset.rotsave) { const i = Number(t.dataset.rotsave), ids = [...document.querySelectorAll('[data-rotslot]')].map(x => x.value).filter(Boolean);
+      state.rot.menus[i] = [...new Set(ids)]; (state.rot.edited = state.rot.edited || {})[i] = 1; ROT_EDIT = -1; save(); renderMeals(); toast('Saved your version'); return; }
+    if (t.dataset.rotdel) { if (!t.dataset.armed) { t.dataset.armed = '1'; t.textContent = 'Tap again to delete'; return; }
+      const i = Number(t.dataset.rotdel), sh = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => +k !== i).map(([k, v]) => [+k > i ? +k - 1 : +k, v]));
+      state.rot.menus.splice(i, 1); state.rot.made = sh(state.rot.made); state.rot.edited = sh(state.rot.edited); ROT_EDIT = -1; save(); renderMeals(); toast('Deleted'); return; }
+    if (t.dataset.rotmake) { rotBuild(Number(t.dataset.rotmake)); save(); renderMeals(); toast(`Made ${state.rot.menus.length} menus`); return; }
+    if (t.dataset.rotoff) { delete state.rot; save(); renderMeals(); toast('Menus off'); return; }
+    if (t.dataset.rotadd) { const i = Number(t.dataset.rotadd), menu = state.rot.menus[i] || [], d = rotYmd(new Date());
+      for (const id of menu) state.plan[id] = Math.max(state.plan[id] || 0, 1);
+      state.rot.made = state.rot.made || {}; state.rot.made[i] = d;
+      if (rotHasLimit(menu)) { state.rot.limits = (state.rot.limits || []).filter(x => x !== d).concat(d); }
+      save(); renderMeals(); renderCounts(); toast(menu.length ? 'Added to your plan' : 'Nothing to add'); return; }
+  });
   document.getElementById('meal-filter').addEventListener('click', e => {
     const k = e.target.dataset.filter;
     if (!k) return;
@@ -1758,7 +1862,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       }
       return [id, l];
     });
-    state.mine.push({ id: 'my_' + Date.now().toString(36), n, t: type, ings, steps, mine: 1 });
+    state.mine.push({ id: 'my_' + Date.now().toString(36), n, t: type, ings, steps, mine: 1, ...(imp.url ? { url: imp.url } : {}) });
     save(); rebuild(); render(); toast(`Saved ${n}. It's in the Meals tab now`);
   }
   document.getElementById('btn-save-meal').addEventListener('click', () => {
@@ -1808,10 +1912,10 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   function subsFor(word, label) {
     const w = word.toLowerCase();
     for (const [re, subs] of SUB_WORD) if (re.test(w)) return subs;
-    return SUB_LABEL[label] || [];
+    return SUB_LABEL[label] || ['leave out'];
   }
 
-  const imp = { title: '', type: 'dinner', ings: [], steps: '' };
+  const imp = { title: '', type: 'dinner', ings: [], steps: '', url: '' };
   const SKIP = /^(serves|servings|yield|makes|prep|cook|total|active|time|notes?:|print|pin|rate|nutrition|calories|course|cuisine|author|equipment)\b/i;
   const ING_H = /^(ingredients?|you(?:'ll)? need|shopping list)\b[:\s]*$/i;
   const STEP_H = /^(instructions|directions|method|steps|preparation|how to make( it)?)\b[:\s]*$/i;
@@ -1895,8 +1999,60 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     runImport(t);
   });
   document.getElementById('btn-imp-clear').addEventListener('click', () => {
-    document.getElementById('imp-text').value = ''; imp.ings = []; imp.steps = ''; imp.title = ''; renderImport();
+    document.getElementById('imp-text').value = ''; imp.ings = []; imp.steps = ''; imp.title = ''; imp.url = ''; { const u = document.getElementById('imp-url'); if (u) u.value = ''; } renderImport();
   });
+  // Recipe links: the link is always saved. Reading the page only works when the website allows it (most don't, for any app).
+  // Nothing is sent anywhere but the recipe's own website.
+  function recipeFromLd(doc) {
+    for (const sc of doc.querySelectorAll('script[type="application/ld+json"]')) {
+      let j; try { j = JSON.parse(sc.textContent); } catch (_) { continue; }
+      const all = [].concat(j, j && j['@graph'] || []).flat();
+      const r = all.find(x => x && [].concat(x['@type'] || []).includes('Recipe'));
+      if (!r) continue;
+      const steps = [].concat(r.recipeInstructions || []).flatMap(x => typeof x === 'string' ? [x] : x.itemListElement ? x.itemListElement.map(y => y.text || '') : [x.text || '']).filter(Boolean);
+      const txt = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&amp;/g, '&').trim();
+      return `${txt(r.name)}\n\nIngredients\n${[].concat(r.recipeIngredient || []).map(txt).join('\n')}\n\nInstructions\n${steps.map(txt).join('\n')}`;
+    }
+    return '';
+  }
+  document.getElementById('imp-url').addEventListener('input', e => { imp.url = e.target.value.trim(); });
+  document.getElementById('btn-imp-url').addEventListener('click', async () => {
+    const u = document.getElementById('imp-url').value.trim(), note = document.getElementById('imp-url-note');
+    if (!/^https?:\/\/\S+$/i.test(u)) { toast('Paste the whole link, starting with https://'); return; }
+    imp.url = u;
+    let html = '';
+    try { const res = await fetch(u, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (res.ok) html = await res.text(); } catch (_) { html = ''; }
+    if (!html) {
+      note.innerHTML = `This website doesn't let the app read it. <a href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open the recipe</a>, copy it, and paste it below. The link will be saved with it.`;
+      toast("This site won't let the app read it. Copy and paste instead");
+      return;
+    }
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    let t = recipeFromLd(doc);
+    if (!t) {
+      doc.querySelectorAll('script,style,nav,header,footer,aside').forEach(n => n.remove());
+      doc.querySelectorAll('li,p,h1,h2,h3,h4,br,div').forEach(n => n.append('\n'));
+      t = (doc.body ? doc.body.textContent : '').replace(/\n\s*\n+/g, '\n');
+    }
+    document.getElementById('imp-text').value = t.trim();
+    note.textContent = 'Got it from the link. Check the ingredients below before you save.';
+    runImport(t);
+  });
+  // Any recipe (built-in or your own) opens in the import checker as a copy, with swaps for whatever doesn't fit your rules.
+  // The original stays as it is.
+  function openFix(id) {
+    const r = RECIPE[id]; if (!r) return;
+    imp.title = r.mine ? r.n + ' (changed)' : r.n + ' (my version)';
+    imp.type = r.t; imp.url = r.url || '';
+    imp.ings = r.ings.filter(e => e[2] !== 'others').map(e => r.mine && e[1] && /[a-z]/i.test(e[1]) && e[1].length > 3 && !/^\d+(\s*\w+)?$/.test(e[1]) ? e[1] : `${e[1] ? e[1] + ' ' : ''}${idsOf(e).map(x => ITEM[x]?.n || x).join(' or ')}${e[2] === 'opt' ? ' (optional)' : ''}`);
+    imp.steps = r.steps || '';
+    const u = document.getElementById('imp-url'); if (u) u.value = imp.url;
+    document.getElementById('imp-text').value = '';
+    showTab('add'); renderImport();
+    setTimeout(() => document.getElementById('imp-result').scrollIntoView({ block: 'start' }), 50);
+    toast('Your copy is open. Tap a swap, then Save as my meal. The original stays as it is.');
+  }
+  document.getElementById('meal-groups').addEventListener('click', e => { const id = e.target.dataset && e.target.dataset.fixr; if (id) openFix(id); });
   document.getElementById('imp-file').addEventListener('change', async e => {
     const f = e.target.files[0];
     if (!f) return;
@@ -1938,7 +2094,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     if (b.id === 'btn-imp-save') {
       if (!imp.title.trim() || !imp.ings.length) { toast('Give it a name and at least one ingredient'); return; }
       saveMeal(imp.title.trim(), imp.type, imp.ings, imp.steps.trim());
-      document.getElementById('imp-text').value = ''; imp.ings = []; imp.steps = ''; imp.title = '';
+      document.getElementById('imp-text').value = ''; imp.ings = []; imp.steps = ''; imp.title = ''; imp.url = ''; { const u = document.getElementById('imp-url'); if (u) u.value = ''; }
       renderImport();
     }
   });
