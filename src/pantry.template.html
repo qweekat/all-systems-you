@@ -328,7 +328,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
         if (!m[0]) { r.re.lastIndex++; continue; }
         const s = m.index, e = s + m[0].length;
         // A "fine" word only covers itself: "butter" being fine doesn't make "almond butter" fine.
-        if (taken.some(([a, b, k]) => s < b && e > a && (k !== 'ok' || (s >= a && e <= b)))) continue;
+        // A fine phrase such as "gluten-free bread" still counts, even though "gluten" in it is already set aside.
+        if (taken.some(([a, b, k]) => s < b && e > a && !(r.level === 'ok' && k === 'neg') && (k !== 'ok' || (s >= a && e <= b)))) continue;
         taken.push([s, e, r.level === 'ok' ? 'ok' : 'hit']);
         if (r.level !== 'ok') hits.push({ rule: r, word: m[0] });
       }
@@ -1491,6 +1492,17 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       ${slots.map((id, k) => `<label class="small" style="display:block;margin:4px 0">${k === 0 ? 'Main pot' : k === 1 ? 'Side' : 'Another batch (optional)'} <select data-rotslot="${k}">${opt(id)}</select></label>`).join('')}
       <div class="row"><button class="btn sm primary" data-rotsave="${i}">Save my version</button><button class="btn sm ghost" data-rotcancel="1">Cancel</button>${state.rot.menus.length > 1 ? `<button class="btn sm ghost" data-rotdel="${i}">Delete this menu</button>` : ''}</div></div>`;
   }
+  // What you'll need on cook day, read from the menu's recipes: pots, pans and the few tools that go with them.
+  function rotGear(menu) {
+    const rs = menu.map(id => RECIPE[id]).filter(Boolean), txt = rs.map(r => r.n + ' ' + (r.steps || '')).join(' ').toLowerCase(), g = [];
+    const pots = rs.filter(r => /soup|stew|chili|curry|simmer|pot\b|broth|beans?|lentil/i.test(r.n + ' ' + (r.steps || '')) && !/roast|bake|oven|grain|rice|quinoa|eggs?\b/i.test(r.n)).length;
+    if (pots) g.push(pots > 1 ? `${pots} pots (one large)` : '1 large pot with a lid');
+    if (/grain|rice|quinoa|egg|boil/.test(txt)) g.push('1 saucepan');
+    if (/roast|bake|oven|sheet/.test(txt)) g.push('1 sheet pan, lined with parchment or foil');
+    if (/poach|shred/.test(txt)) g.push('2 forks for shredding');
+    g.push('cutting board and knife', 'a ladle or big spoon', 'freezer bags or containers');
+    return g;
+  }
   function rotPrint(i) {
     const menu = (state.rot.menus[i] || []).map(id => RECIPE[id]).filter(Boolean); if (!menu.length) return;
     const buy = new Map();
@@ -1499,6 +1511,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     let el = document.getElementById('rotPrint'); if (!el) { el = document.createElement('div'); el.id = 'rotPrint'; document.body.appendChild(el); }
     el.innerHTML = `<h1>Batch cooking: menu ${String.fromCharCode(65 + i)}</h1>` + menu.map(r => `<h2>${esc(r.n)}</h2><ul>${r.ings.filter(e => e[2] !== 'others').map(e => `<li>${ingLine(e)}</li>`).join('')}</ul>${r.steps ? `<p>${esc(r.steps)}</p>` : ''}`).join('')
       + `<h2>Shopping list</h2>${buy.size ? `<ul class="rotShop">${[...buy].map(([id, a]) => `<li>☐ ${esc(ITEM[id]?.n || id)}${a.length ? ' (' + esc(a.join(' + ')) + ')' : ''}</li>`).join('')}</ul>` : '<p>You have everything in your pantry.</p>'}`
+      + `<h2>What you'll need</h2><ul>${rotGear(menu.map(r => r.id)).map(x => `<li>☐ ${esc(x)}</li>`).join('')}</ul>`
       + (rotHHOn() ? menu.map(r => HH.tableHtml(hhText(r), HHH, { title: 'At the table: ' + r.n })).join('') : '')
       + `<p style="font-size:9pt">Checked against your food rules${rotHHOn() ? ' and everyone at the table' : ''} on ${new Date().toLocaleDateString()}. Not medical advice.</p>`;
     document.body.classList.add('printing-rot'); window.print(); setTimeout(() => document.body.classList.remove('printing-rot'), 500);
@@ -1520,7 +1533,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     return `<div class="card" style="margin-bottom:12px"><h3>Your batch cooking menus</h3>
       ${HH.atTable(HHH).length ? `<p class="small" style="margin:2px 0"><label><input type="checkbox" data-rotme="1" ${r.meOnly ? '' : 'checked'}> Plan around everyone who shares meals (${esc(HH.atTable(HHH).map(p => p.name).join(', '))})</label><br><span class="muted">The shared pot leaves out anything someone at the table avoids. Each person's own add-ons go on their plate. Tap Make new menus after changing this.</span></p>` : ''}
       <p class="small muted">Pick any menu for this cook day. The one you haven't made the longest is suggested${full ? ', and menus with a keep-small food wait, since you had two in the last 30 days' : ''}.</p>
-      ${r.menus.map((menu, i) => `<div class="row" style="align-items:center;gap:8px;margin:4px 0${i === sug ? ';font-weight:700' : ''}"><span class="small" style="flex:1">${String.fromCharCode(65 + i)}. ${menu.map(id => esc((RECIPE[id] || {}).n || id)).join(' + ')}${rotHasLimit(menu) ? ' <span class="muted">(has a keep-small food)</span>' : ''}${menu.some(id => !RECIPE[id] || rotLvl(id) === 'avoid' || noEatR(RECIPE[id])) ? ' <b style="color:var(--bad,#b00020)">(something here no longer fits your rules: edit it)</b>' : ''}${(r.edited || {})[i] ? ' <span class="muted">(your version)</span>' : ''} <span class="muted">· ${ago((r.made || {})[i])}${i === sug ? ' · suggested' : ''}</span></span><button class="btn sm ${i === sug ? 'primary' : 'ghost'}" data-rotadd="${i}">Cook this</button><button class="btn sm ghost" data-rotedit="${i}">Edit</button><button class="btn sm ghost" data-rotprint="${i}">Print</button></div>${ROT_EDIT === i ? rotEditHtml(i) : ''}`).join('')}
+      ${r.menus.map((menu, i) => `<div class="row" style="align-items:center;gap:8px;margin:4px 0${i === sug ? ';font-weight:700' : ''}"><span class="small" style="flex:1">${String.fromCharCode(65 + i)}. ${menu.map(id => esc((RECIPE[id] || {}).n || id)).join(' + ')}${rotHasLimit(menu) ? ' <span class="muted">(has a keep-small food)</span>' : ''}${menu.some(id => !RECIPE[id] || rotLvl(id) === 'avoid' || noEatR(RECIPE[id])) ? ' <b style="color:var(--bad,#b00020)">(something here no longer fits your rules: edit it)</b>' : ''}${(r.edited || {})[i] ? ' <span class="muted">(your version)</span>' : ''} <br><span class="muted">You'll need: ${esc(rotGear(menu).join(', '))}</span> <span class="muted">· ${ago((r.made || {})[i])}${i === sug ? ' · suggested' : ''}</span></span><button class="btn sm ${i === sug ? 'primary' : 'ghost'}" data-rotadd="${i}">Cook this</button><button class="btn sm ghost" data-rotedit="${i}">Edit</button><button class="btn sm ghost" data-rotprint="${i}">Print</button></div>${ROT_EDIT === i ? rotEditHtml(i) : ''}`).join('')}
       <div class="row" style="margin-top:6px"><button class="btn sm ghost" data-rotnew="1">Add a menu</button><button class="btn sm ghost" data-rotmake="${r.menus.length}">Make new menus</button><button class="btn sm ghost" data-rotoff="1">Stop using menus</button></div>
       <p class="small muted" style="margin-top:6px">Cook this puts that menu's batches on your plan and shopping list. Print gives one page with the recipes and what you still need to buy. Edit swaps any part for another batch recipe that fits your rules, yours included. Make new menus starts fresh (your edits are replaced).</p></div>`;
   }

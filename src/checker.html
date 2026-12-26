@@ -177,6 +177,7 @@ footer a, .lede a { color: var(--accent); }
   <section class="panel" id="fix" role="tabpanel" aria-labelledby="tab-fix" hidden>
     <div class="split">
       <div class="card">
+        <p class="small muted" style="margin:0 0 6px">Type what's in a meal and this suggests what to swap, what to trim and what to add, based on your food rules. Nothing is saved or changed.</p>
         <label class="lbl" for="fix-text">Type the meal's ingredients, separated by commas</label>
         <textarea id="fix-text" spellcheck="false" style="min-height: 140px"></textarea>
         <div class="row">
@@ -300,7 +301,7 @@ footer a, .lede a { color: var(--accent); }
       ['avoid', 'sour cream|buttermilk|cr[eè]me fra[iî]che', 'Soured milk products', 'Break the Mold Tier 2. Plain yogurt is fine.', ['break-the-mold']],
     ] },
     gluten_free: { name: 'Gluten-free (draft)', rules: [
-      ['ok', 'gluten[- ]free|buckwheat', '', ''],
+      ['ok', '(?:certified )?gluten[- ]free(?: (?!and |or |with )[a-z]+){0,2}|buckwheat', '', ''],
       ['avoid', 'wheat|barley|rye|spelt|farro|semolina|couscous|bulgur|seitan|malt(?:ed)?|durum', 'Gluten grains', 'Contain gluten.', ['celiac-sources']],
       ['ask', 'bread|breadcrumbs|bagels?|toast|muffins?|cakes?|cookies?|crackers?|pizza|croissants?|biscuits?|pancakes?|waffles?|flour tortillas?|pita|naan|pasta|spaghetti|noodles?|macaroni|lasagna', 'Bread, pasta and baked goods', 'Usually made with wheat unless labeled gluten-free.', ['celiac-sources']],
       ['ask', 'oats?|oatmeal|granola', 'Oats', 'Only certified gluten-free oats are safe from cross-contact.', ['celiac-sources']],
@@ -369,7 +370,8 @@ footer a, .lede a { color: var(--accent); }
         if (!m[0]) { r.re.lastIndex++; continue; }
         const s = m.index, e = s + m[0].length;
         // A "fine" word only covers itself: "butter" being fine doesn't make "almond butter" fine.
-        if (taken.some(([a, b, k]) => s < b && e > a && (k !== 'ok' || (s >= a && e <= b)))) continue;
+        // A fine phrase such as "gluten-free bread" still counts, even though "gluten" in it is already set aside.
+        if (taken.some(([a, b, k]) => s < b && e > a && !(r.level === 'ok' && k === 'neg') && (k !== 'ok' || (s >= a && e <= b)))) continue;
         taken.push([s, e, r.level === 'ok' ? 'ok' : 'hit']);
         if (r.level !== 'ok') hits.push({ rule: r, s, e, word: m[0] });
       }

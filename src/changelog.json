@@ -11,7 +11,10 @@
     "Batch menus can be printed (the recipes plus what you still need to buy) and edited: swap any part for another batch recipe that fits your rules, including recipes you added yourself, or add a menu of your own. A menu that stops fitting after you change your rules says so.",
     "Recipes can keep their web link: paste it when you import a recipe, and the meal card gets an Open the original recipe button. Get it from the link reads the recipe when the website allows it. Most don't, so there are short steps for copying the site's print page instead.",
     "Every recipe card has Make my version. When a recipe doesn't fit your food rules (a mold diet, an allergy, a list you follow), the button says Suggest changes to fit my rules: it opens a copy that shows what doesn't fit, why, and swaps you can tap. The original recipe stays as it is.",
-    "Batch menus plan around everyone who shares meals (from the Household page): the shared pot leaves out anything someone at the table avoids, and each person's own add-ons go on their plate. You can switch this off to plan just for yourself."
+    "Batch menus plan around everyone who shares meals (from the Household page): the shared pot leaves out anything someone at the table avoids, and each person's own add-ons go on their plate. You can switch this off to plan just for yourself.",
+    "Fixed: on the gluten-free list, foods labeled gluten-free (like gluten-free bread or oats) are no longer flagged.",
+    "Each batch menu, and its printout, lists what you'll need: pots, pans and the few tools that go with them.",
+    "The meal checker's Fix a meal tab now says what it does."
    ]
   },
   {
