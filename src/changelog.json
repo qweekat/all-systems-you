@@ -2,6 +2,31 @@
  "note": "Newest first. MAJOR.MINOR.PATCH: MINOR for new features, PATCH for fixes. The top entry is the app's version.",
  "changes": [
   {
+   "v": "0.39.0",
+   "date": "2026-12-25",
+   "items": [
+    "New, optional: blood type food lists under My rules. Pick your blood type, then tick the box to flag foods on that type's list. Foods to avoid are flagged, and foods meant for only a few times a month (or less) are marked keep-small. Each line can be turned off, and single foods can be removed under Foods to flag. Only type O has a list so far.",
+    "The blood type list only adds warnings. It never marks a food as fine, and your own rules, allergies and medicine warnings come first. Studies haven't shown blood type is why the diet helps, and the page links the review.",
+    "New, optional: saturated fat in How today is going. Pick a daily limit under \"Saturated fat and the week's mix\" (off until you do), and it shows about how many grams you've had and which foods gave the most. You can also set weekly counts for red meat meals, fish meals and cheese. Grams are estimates from USDA FoodData Central, and a label's number wins.",
+    "Pantry label details have two new optional lines, Saturated fat and Vegetable servings in one. Type them for any food, homemade ones too, and How today is going counts it by your numbers.",
+    "The setup guide's Food goals step has an optional saturated fat limit. It stays off unless you pick one.",
+    "Lab results: add a note to any result, or one note to every result from the same date (like \"Fasting 14 hours\").",
+    "Update files: the Combine button also takes an update file, which only adds or changes what it names (lab results and notes, questions, supplements, goals). The same update can't be added twice.",
+    "Optional High fiber now button on Lite. Set the wait under My rules (After a high-fiber meal) or in setup, and the button shows up. Tap it when you eat something high in fiber, and supplements and medicines not taken yet wait that long. Untick \"Avoid with fiber\" on any that don't need to wait. Sublingual ones start unticked.",
+    "The low-mold list now flags red yeast rice, which can carry a mold toxin.",
+    "\"I don't eat this\": every suggested meal in the pantry has this button, and food ideas on Lite have an ✕. One tap and it's never suggested again, with no warning. \"Bring back\" undoes it.",
+    "Food ideas in How today is going show at most 3 at a time, and the foods you log most come first."
+   ]
+  },
+  {
+   "v": "0.38.3",
+   "date": "2026-12-25",
+   "items": [
+    "Your own food rules always come first, then lists of any kind (diagnosis lists and starter lists), so a list never overrides a rule you set.",
+    "If you mark a food fine but it matches one of your allergies or a medicine warning, the checker and pantry still show that warning and say why."
+   ]
+  },
+  {
    "v": "0.38.2",
    "date": "2026-12-23",
    "items": [

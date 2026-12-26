@@ -31,6 +31,7 @@ Keep it small and one-tap, and event-based rather than clock-based:
 - `liteSupps()` maps each item's `whens` and `afterH` to due times. `liteCarry()` moves a dose tied to a skipped meal to the next free meal and never doubles up. A late dose that goes with food says to eat first.
 - Eating now: saved meals plus pantry foods are stored in `lg.ate`. Picking a saved meal adds its foods to the list.
 - Bowel movements (`bmHtml`, on when `S.rhythm.bmCheck` is set): one tap per movement, stored in `lg.bm {t, q, n, ease, size, tags, note}`. The user's own buttons, details and goal are in `S.bmOpts`, `S.bmTags` and `S.bmGoal`.
+- High fiber now (`liteFiberWait`): the button shows only once `S.rules.fiberMealMin` is set. Supplements not yet taken that fall inside the gap wait until it ends, unless `s.fiberOk` (the "Avoid with fiber" tick, unticked) or the item is a binder or fiber.
 
 ## Conventions
 - This is not medical advice. Every number starts blank until the user enters one, every factor is something the user can set, and every rule cites a source.

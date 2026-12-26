@@ -120,6 +120,20 @@ function showIn(x, where){
 /* A dose tied to a meal you skip moves to your next meal (breakfast to lunch, lunch to dinner).
    It never moves onto a meal that already has its own dose of the same thing, so nothing doubles up.
    If the day's eating is over and it still isn't taken, it says so; one that goes with food says to eat something first. */
+/* "High fiber now": fiber can bind supplements and medicines, so anything not yet taken that falls within the gap after it
+   waits until the gap is over. The gap is S.rules.fiberMealMin. It starts blank, and the button only shows once you set it.
+   Binders and fiber supplements themselves don't move, and neither does anything you untick "Avoid with fiber" on. */
+const liteFiberGap = ()=> Number((S.rules||{}).fiberMealMin)||0;
+const isFiberish = s=> !!s.binder || /psyllium|fiber|fibre|inulin|chia|flax|bran/i.test(s.name||"");
+const fiberOk = s=> s.fiberOk!=null ? !!s.fiberOk : /sublingual|under the tongue/i.test([s.name,s.how,s.dose].join(" "));
+function liteFiberWait(mine, ev){
+  if(!ev.fiber || !liteFiberGap()) return; const F = mins(ev.fiber), until = F + liteFiberGap();
+  for(const x of mine){
+    if(x.rt || x.done || !x.s || isFiberish(x.s) || fiberOk(x.s) || x.due==null || x.due>=until) continue;
+    x.due = until; x.wait = false; x.late = false;
+    x.note = "High fiber at "+niceTime(ev.fiber)+", so this waits until "+niceTime(fromMins(until))+".";
+  }
+}
 const CARRY_MEALS = ["b","l","d"];
 function liteCarry(mine, ev, d){
   const now = liteNowM(), lc = a=> liteName(a).toLowerCase(), over = !!(ev.closed || ev.bed), M = CARRY_MEALS;
@@ -157,7 +171,7 @@ function liteSupps(key){
       if(h<0 && a!=="wake"){ const pl = litePlanned(a, d); due = pl!=null ? pl+Math.round(h*60) : null; if(at) due = due==null ? mins(at) : Math.min(due, mins(at)); }
       else { if(h<0) hh = 0; due = at ? mins(at)+Math.round(hh*60) : null; }
       mine.push({s, rt, a, k:kp+"@"+a, due, h:hh, done:!!done[kp+"@"+a]}); }
-    liteCarry(mine, ev, d);
+    liteCarry(mine, ev, d); liteFiberWait(mine, ev);
     /* Ticks on the full checklist count too: each one covers one more of today's doses, earliest first. */
     const fi = full.filter(i=>i.id===pre+s.id || i.id.startsWith(pre+s.id+":")), fd = fi.filter(i=>fdone[i.id]).length;
     let extra = (fi.length && fd===fi.length) ? mine.length : fd - mine.filter(x=>x.done).length;
@@ -215,6 +229,7 @@ function liteSetWhenHtml(){
       <div class="row" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><small class="muted">Sunset today: about ${(()=>{ const m = sunsetMins(new Date()); return m==null?"not known":niceTime(fromMins(m)); })()}${S.loc&&S.loc.lat!=null?" (from your location)":" (a guess from your time zone)"}.</small> <button class="linkbtn" data-liteloc="1">${S.loc&&S.loc.lat!=null?"Update my location":"Use my location"}</button></div>
       ${[...S.supplements.filter(s=>s.active&&!s.asNeeded), ...(S.routine||[]).filter(r=>r.active)].map(s=>`<details data-sw="${esc(s.id)}" ${LITE_ROW_OPEN.has(s.id)?"open":""} style="border-top:1px solid var(--line,#ddd);padding-top:8px"><summary><b>${esc(s.name)}</b> <small class="muted" data-swsum="${esc(s.id)}">${esc(liteWhenSummary(s))}</small></summary><div class="stack" style="gap:4px;margin-top:6px">
         <div class="chips" style="gap:4px 12px">${LITE_ANCHORS.map(([a,n])=>`<label class="inline" style="font-weight:400"><input type="checkbox" data-litewhen="${esc(s.id)}:${a}" ${(s.whens||[]).includes(a)?"checked":""}> ${n}</label>`).join("")}</div>
+        ${liteFiberGap() && S.supplements.includes(s) && !isFiberish(s) ? `<label class="inline" style="font-weight:400"><input type="checkbox" data-litefiberok="${esc(s.id)}" ${fiberOk(s)?"":"checked"}> Avoid with fiber <small class="muted">(waits after High fiber now)</small></label>` : ""}
         <label class="inline" style="font-weight:400">Take it <select data-liteafter="${esc(s.id)}">${LITE_AFTER.map(([v,n])=>`<option value="${v}" ${(Number(s.afterH)||0)===v?"selected":""}>${n}</option>`).join("")}</select></label></div></details>`).join("")}
       <div class="stack" style="gap:6px;border-top:1px solid var(--line,#ddd);padding-top:8px"><b>Add a supplement, powder or routine step</b>
         <small class="muted">For something you take every day, like a fiber powder with lunch. Add it here, then tick when you take it.</small>
@@ -256,7 +271,7 @@ function eckGroups(it){
   if(!out.size && !/\b(broth|stock|bouillon|powder|seasoning|sauce)\b/i.test(it.n||"")) for(const [g, re] of Object.entries(ECK_WORDS)) if(re.test(it.n||"")) out.add(g);
   return [...out];
 }
-/* Your own foods worked out from your recipes (per piece): ECK_MY_FOODS, set in your app only. */
+/* Your own foods worked out from your recipes (per piece): ECK_MY_FOODS, optional: a copy can define it. Pantry label details do the same job. */
 function ECK_KNOWN(){ return typeof ECK_MY_FOODS!=="undefined" ? ECK_MY_FOODS : []; }
 const ECK_BAKED = /\b(muffins?|bread|loaf|loaves|cakes?|cupcakes?|cookies?|crackers?|brownies?|pancakes?|waffles?|scones?|biscuits?|bars?|granola|chips)\b/i;
 /* Seasonings and liquids aren't a food group, so they aren't listed as "not counted". */
@@ -313,7 +328,7 @@ function ECK_LABEL(it){
   let c = []; try{ c = (JSON.parse(localStorage.getItem("pantryplanner.v1")||"{}").custom)||[]; }catch(_){}
   const n = String(it.n||"").trim().toLowerCase();
   const x = c.find(x=>x.id===it.id) || c.find(x=>x.n && x.n.trim().toLowerCase()===n);
-  const l = x && x.label; return l && (l.protein!=null || l.fiber!=null) ? l : null;
+  const l = x && x.label; return l && (l.protein!=null || l.fiber!=null || l.veg!=null) ? l : null;
 }
 function ECK_READY(){ try{ return JSON.parse(localStorage.getItem("pantryplanner.ready")||"{}")||{}; }catch(_){ return {}; } }
 function eckTally(key){
@@ -331,7 +346,7 @@ function eckTally(key){
         // Label numbers win. A label with no protein number falls back to what the food is (bison is still protein).
         const pg = lab.protein!=null ? (Number(lab.protein)||0)*q : (ECK_PROT_ID[it.id]!=null ? ECK_PROT_ID[it.id]*q : gs0.includes("prot") ? 20*q : 0);
         const isP = lab.protein!=null ? pg >= ECK_PROT_G_() : gs0.includes("prot");
-        const fg = lab.fiber!=null ? (Number(lab.fiber)||0)*q : eckFiberOf(it)*q, v = gs0.includes("veg") ? q : 0;
+        const fg = lab.fiber!=null ? (Number(lab.fiber)||0)*q : eckFiberOf(it)*q, v = lab.veg!=null ? (Number(lab.veg)||0)*q : gs0.includes("veg") ? q : 0;
         t.fib += fg; t.veg += v; t.labeled.push(it.n);
         if(isP) t.protMeals.add(mk(a));
         t.rows.push({m:a.m, t:a.t||"", n:it.n, tags:[...(isP?["prot"]:[]), ...(v?["veg"]:[]), ...(fg>=2?["fib"]:[])], pg, fg, veg:v, label:true}); t.protG += pg;
@@ -389,18 +404,23 @@ function eckByMealHtml(t){
       <ul style="margin:2px 0 0;padding-left:18px">${rs.map(r=>`<li><small>${esc(r.n||"")}${r.tags.length?` <span class="muted">(${r.tags.map(g=>ECK_TAGW[g]).join(", ")}${r.pg>=1?", about "+Math.round(r.pg)+" g protein":""}${r.label?", from its label":""}${r.src?", "+esc(r.src):""})</span>`:r.unk?` <span class="muted">(protein and fiber unknown: add its label in Pantry to count it)</span>`:` <span class="muted">(not counted)</span>`}</small></li>`).join("")}</ul></div>`; }).join("")}
     <small class="muted">Grams are estimates for one serving (3 oz meat or fish, 1 egg, ½ cup beans), from USDA FoodData Central. A food's label wins.</small></div></details>`;
 }
-/* Pantry foods for a group: ticked in the pantry, fit your rules, not already eaten that day. */
+/* Foods you said you don't eat (S.noEat, plus the pantry's list) are left out quietly. */
+function eckNoEat(){ const o = Object.assign({}, S.noEat||{}); try{ Object.assign(o, (JSON.parse(localStorage.getItem("pantryplanner.v1")||"{}").noEat)||{}); }catch(_){} return o; }
+/* How often each food was logged in the last 30 days, so foods you actually eat come first. */
+function eckUsed(){ const u = {}, from = ymd(new Date(Date.now()-30*864e5)); for(const [k,l] of Object.entries(S.log||{})) if(k>=from) for(const a of ((l||{}).ate||[])) for(const it of (a.items||[])) if(it.id) u[it.id] = (u[it.id]||0)+1; return u; }
+/* Pantry foods for a group: ticked in the pantry, fit your rules, not already eaten that day. At most 3, the ones you eat most first. */
 function eckPantry(g, t){
+  const NE = eckNoEat(), U = eckUsed(), byUse = (a,b)=>(U[b.id]||0)-(U[a.id]||0);
   let bad = []; try{ bad = (JSON.parse(localStorage.getItem("pantryplanner.ready")||"{}").bad)||[]; }catch(_){}
-  const ok = pantryList().filter(p=>p.have && !p.mine && !bad.includes(p.id) && !t.ids.has(p.id) && ![...t.words].some(w=>new RegExp("\\b"+w+"(?:es|s)?\\b","i").test(p.n)));
+  const ok = pantryList().filter(p=>p.have && !p.mine && !NE[p.id] && !bad.includes(p.id) && !t.ids.has(p.id) && ![...t.words].some(w=>new RegExp("\\b"+w+"(?:es|s)?\\b","i").test(p.n)));
   // Fiber: the foods with the most fiber per serving first.
-  if(g==="fib") return ok.map(p=>Object.assign({}, p, {fg:eckFiberOf(p)})).filter(p=>p.fg>=2).sort((a,b)=>b.fg-a.fg).slice(0, 6);
+  if(g==="fib") return ok.map(p=>Object.assign({}, p, {fg:eckFiberOf(p)})).filter(p=>p.fg>=2).sort((a,b)=>byUse(a,b) || b.fg-a.fg).slice(0, 3);
   // Protein: skip foods that need hours first (dried beans, flours); ready-to-eat (canned, eggs, cooked, freezer meals) first, then meat and fish, then beans.
   if(g==="prot"){
     const rank = p=>/\b(canned|cooked|leftovers?|smoked|jerky)\b|^(eggs|tuna|sardines|salmoncan|anchovies|yogurt|m_)/i.test(p.id+" "+p.n) ? 0 : (ECK_PROT_ID[p.id]||0)>=15 || /\b(meat|chicken|beef|bison|lamb|fish|turkey|elk)\b/i.test(p.n) ? 1 : 2;
-    return ok.filter(p=>eckGroups(p).includes(g) && !/\b(dried|dry|flour)\b/i.test(p.n) && !/^(driedbeans|cranberrybeans|adzuki|chickpeaflour)$/.test(p.id)).sort((a,b)=>rank(a)-rank(b)).slice(0, 5);
+    return ok.filter(p=>eckGroups(p).includes(g) && !/\b(dried|dry|flour)\b/i.test(p.n) && !/^(driedbeans|cranberrybeans|adzuki|chickpeaflour)$/.test(p.id)).sort((a,b)=>byUse(a,b) || rank(a)-rank(b)).slice(0, 3);
   }
-  return ok.filter(p=>eckGroups(p).includes(g)).slice(0, 5);
+  return ok.filter(p=>eckGroups(p).includes(g)).sort(byUse).slice(0, 3);
 }
 /* Which meal a food goes with: heavier carbs at dinner, cucumber at breakfast, chia and psyllium any time. */
 function eckSlot(id, g, t, n){
@@ -429,13 +449,13 @@ function eatCheckHtml(key){
   ];
   const short = rows.filter(r=>r[1] < r[2]);
   const have = new Set(((S.addPlan||{})[tgt]||[]).map(x=>x.id));
-  const sum = rows.map(([g,v,goal,u])=>`${ECK_NAMES[g]} ${fmtQ(v)}/${goal}${u==="g"?" g":u==="meals"?" meals":""}`).join(" · ")+` · about ${Math.round(t.protG)} g protein`;
+  const sum = rows.map(([g,v,goal,u])=>`${ECK_NAMES[g]} ${fmtQ(v)}/${goal}${u==="g"?" g":u==="meals"?" meals":""}`).join(" · ")+` · about ${Math.round(t.protG)} g protein`+(typeof ECK_EXTRA_SUM==="function"?ECK_EXTRA_SUM(key):"");
   const body = short.length ? short.map(([g,v,goal,u])=>{
     const opts = eckPantry(g, t);
     const need = goal - v;
     return `<div class="stack" style="gap:4px;margin-top:8px"><b>${esc(ECK_NAMES[g])}: ${fmtQ(v)} of ${goal} ${u}</b>
       <small class="muted">${g==="prot" ? `Add protein to ${need===1?"one more meal or snack":need+" more meals or snacks"}${(m=>m.length?`, such as ${m.map(x=>ECK_SLOTN[x]).join(" or ")}`:"")(["l","d"].filter(m=>!t.protMeals.has(m)&&!t.meals.has(m)))}.` : u==="g" ? `About ${need} g to go.` : `About ${fmtQ(need)} more ${need===1?"serving":"servings"}.`} ${opts.length ? `Tap to add ${isTmrw?"to tomorrow":"later today"}:` : "Nothing for this is ticked in your pantry yet."}</small>
-      ${opts.length?`<div class="chips" style="gap:8px">${opts.map(p=>{ let m = eckSlot(p.id, g, t, p.n); if(!isTmrw && m && t.meals.has(m)) m = ["l","d"].find(x=>!t.meals.has(x)) || ""; return `<button class="btn ${have.has(p.id)?"":"ghost"}" data-eckadd="${esc(p.id)}" data-eckm="${m}" data-day="${key}">${have.has(p.id)?"✓ ":""}${esc(p.n)} <small style="opacity:.75;font-weight:400">${p.fg?`about ${Math.round(p.fg)} g, `:""}${esc(ECK_SLOTN[m])}</small></button>`; }).join("")}</div>`:""}</div>`;
+      ${opts.length?`<div class="chips" style="gap:8px">${opts.map(p=>{ let m = eckSlot(p.id, g, t, p.n); if(!isTmrw && m && t.meals.has(m)) m = ["l","d"].find(x=>!t.meals.has(x)) || ""; return `<button class="btn ${have.has(p.id)?"":"ghost"}" data-eckadd="${esc(p.id)}" data-eckm="${m}" data-day="${key}">${have.has(p.id)?"✓ ":""}${esc(p.n)} <small style="opacity:.75;font-weight:400">${p.fg?`about ${Math.round(p.fg)} g, `:""}${esc(ECK_SLOTN[m])}</small></button><button class="linkbtn" data-ecknoeat="${esc(p.id)}" data-day="${key}" aria-label="I don't eat ${esc(p.n)}" title="I don't eat this">✕</button>`; }).join("")}</div>`:""}</div>`;
   }).join("") : `<p>All three goals met. Nice work.</p>`;
   const fibOpts = [0, 15, 20, 25, 30, 35, 40, 45, 50], rampG = typeof fiberInfo==="function" ? parseInt(fiberInfo(parseYmd(key)).target)||0 : 0;
   const goalsHtml = `<details style="margin-top:8px"><summary><small>Change the goals</small></summary><div class="stack" style="gap:6px">
@@ -443,10 +463,11 @@ function eatCheckHtml(key){
     <label style="display:flex;gap:8px;align-items:center;font-weight:400">Fiber a day<select data-eckgoal="fiberG" style="width:auto">${fibOpts.map(v=>`<option value="${v}" ${v===(G.fiberG||0)?"selected":""}>${v ? v+" g" : rampG ? `Follow my fiber ramp (${rampG} g)` : "30 g"}</option>`).join("")}</select></label>
     <label style="display:flex;gap:8px;align-items:center;font-weight:400"><input type="checkbox" data-eckgrain="1" ${G.grainsDinner?"checked":""}> Suggest grains and oats for dinner only</label>
     <small class="muted">A vegetable serving is ½ cup cooked or 1 cup raw leafy. Fiber for foods without a label is an estimate for one serving (½ cup beans, grains or vegetables, 1 tbsp seeds), from USDA FoodData Central.</small>
+    ${Object.keys(S.noEat||{}).length?`<small class="muted">Not suggested, because you don't eat them: ${Object.entries(S.noEat).map(([id,n])=>`${esc(n)} <button class="linkbtn" data-eckback="${esc(id)}">bring back</button>`).join(", ")}</small>`:""}
     <small class="muted">Foods with a label count by its numbers: ${ECK_PROT_G_()} g protein or more in what you ate counts as a protein meal, and its fiber grams are added. Fiber grams for other foods: ${srcNote("usda-fdc")}${t.labeled.length?` Counted from labels today: ${esc([...new Set(t.labeled)].join(", "))}.`:""}</small>
     ${t.unknown.length?`<small class="muted">Not counted (I couldn't tell what group): ${esc([...new Set(t.unknown)].join(", "))}.</small>`:""}</div></details>`;
   const open = LITE_FOLDS.has("eck");
-  return planHtml + `<details class="panel" data-litefold="eck" ${open?"open":""}><summary><b>${isTmrw?"How today looked":"How today is going"}</b><br><small class="muted" style="white-space:normal">${sum}</small></summary>${body}${eckByMealHtml(t)}${goalsHtml}</details>`;
+  return planHtml + `<details class="panel" data-litefold="eck" ${open?"open":""}><summary><b>${isTmrw?"How today looked":"How today is going"}</b><br><small class="muted" style="white-space:normal">${sum}</small></summary>${body}${typeof ECK_EXTRA==="function"?ECK_EXTRA(key):""}${eckByMealHtml(t)}${goalsHtml}</details>`;
 }
 function eckClick(t){
   const key = t.dataset.day || ymd(new Date());
@@ -457,6 +478,10 @@ function eckClick(t){
     for(const k of Object.keys(P)) if(k < ymd(new Date(Date.now()-7*864e5))) delete P[k];
     save(); render(); return true;
   }
+  if(t.dataset.ecknoeat){ const id = t.dataset.ecknoeat, p = pantryList().find(x=>x.id===id); (S.noEat = S.noEat||{})[id] = p ? p.n : id;
+    for(const l of Object.values(S.addPlan||{})) for(let i=l.length-1;i>=0;i--) if(l[i].id===id && !l[i].done) l.splice(i,1);
+    save(); render(); toast(`Won't suggest ${p?p.n:"it"} again`); return true; }
+  if(t.dataset.eckback){ delete (S.noEat||{})[t.dataset.eckback]; save(); render(); toast("Back in your suggestions"); return true; }
   if(t.dataset.eckdone){ const it = ((S.addPlan||{})[key]||[]).find(x=>x.id===t.dataset.eckdone); if(it){ it.done = 1; save(); render(); toast(`${it.n}: done`); } return true; }
   return false;
 }
@@ -507,7 +532,7 @@ function renderLite(){
   liteEvSync(lg);
   const ateL = lg.ate||[], evChips = [];
   ateL.forEach((a,i)=>{ const n = (LITE_ANCHORS.find(([k])=>k===a.m)||[,"Ate"])[1]; evChips.push([a.t||"", `<span class="chip">${esc(n)} <input type="time" class="evtime" data-liteatetime="${i}" value="${esc(a.t||"")}" aria-label="${esc(n)} time, tap to change"></span>`]); });
-  for(const [a,n] of [...LITE_ANCHORS, ["closed","Kitchen closed"]]) if(ev[a] && !ateL.some(x=>x.m===a)) evChips.push([ev[a], `<span class="chip">${esc(n)} <input type="time" class="evtime" data-liteevtime="${a}" value="${esc(ev[a])}" aria-label="${esc(n)} time, tap to change"> <button class="linkbtn" data-liteunev="${a}" aria-label="Undo ${esc(n)}" style="margin-left:6px;font-size:1.5rem;line-height:1;font-weight:700;min-width:32px;min-height:32px;padding:0 4px;text-decoration:none">×</button></span>`]);
+  for(const [a,n] of [...LITE_ANCHORS, ["closed","Kitchen closed"], ["fiber","High fiber"]]) if(ev[a] && !ateL.some(x=>x.m===a)) evChips.push([ev[a], `<span class="chip">${esc(n)} <input type="time" class="evtime" data-liteevtime="${a}" value="${esc(ev[a])}" aria-label="${esc(n)} time, tap to change"> <button class="linkbtn" data-liteunev="${a}" aria-label="Undo ${esc(n)}" style="margin-left:6px;font-size:1.5rem;line-height:1;font-weight:700;min-width:32px;min-height:32px;padding:0 4px;text-decoration:none">×</button></span>`]);
   const evLine = evChips.sort((x,y)=>x[0].localeCompare(y[0])).map(x=>x[1]).join(" ");
   view.innerHTML = `<div class="stack lite">
     <section class="panel"><div class="lbig">
@@ -515,6 +540,7 @@ function renderLite(){
       <button class="btn" data-liteeat="1">Eating now</button>
       ${ev.closed?"":`<button class="btn ghost" data-liteclosed="1">Done eating for today</button>`}
       ${ev.bed?"":`<button class="btn ghost" data-liteev="bed">Going to bed</button>`}
+      ${liteFiberGap() ? `<button class="btn ghost" data-liteev="fiber" title="Supplements and medicines not yet taken wait until ${esc(String(liteFiberGap()))} minutes after now">High fiber now</button>` : ""}
     </div>${evLine?`<div class="chips" style="gap:6px;margin-top:8px">${evLine}</div>`:""}</section>
     ${typeof backupNudge==="function"?backupNudge():""}
     <section class="panel"><h2>${dueNow.length?"Take now":"Nothing due right now"}</h2>
@@ -550,7 +576,7 @@ function liteAddFood(){
 }
 function liteClick(t){
   const key = LITE.day || (t.dataset && t.dataset.day) || ymd(new Date());
-  if(t.dataset.liteev){ const lg = dayLog(key); (lg.ev=lg.ev||{})[t.dataset.liteev] = fromMins(liteNowM()); save(); render(); toast((t.dataset.liteev==="wake"?"Good morning":"Good night")+". Wrong time? Tap the time under the buttons to change it, or × to undo."); return true; }
+  if(t.dataset.liteev){ const lg = dayLog(key); (lg.ev=lg.ev||{})[t.dataset.liteev] = fromMins(liteNowM()); save(); render(); toast((t.dataset.liteev==="wake"?"Good morning":t.dataset.liteev==="fiber"?"Supplements and medicines not taken yet wait "+liteFiberGap()+" minutes":"Good night")+". Wrong time? Tap the time under the buttons to change it, or × to undo."); return true; }
   if(t.dataset.liteclosed){ const lg = dayLog(key); (lg.ev=lg.ev||{}).closed = fromMins(liteNowM()); liteKitchen(key, true); save(); render(); toast("Kitchen closed. Ticked in the full app too."); return true; }
   if(t.dataset.liteunev){ const lg = dayLog(key); if(lg.ev) delete lg.ev[t.dataset.liteunev]; if(t.dataset.liteunev==="closed") liteKitchen(key, false); if(QM_DONE[t.dataset.liteunev] && !(lg.ate||[]).some(a=>a.m===t.dataset.liteunev)) delete lg.done[QM_DONE[t.dataset.liteunev]]; save(); render(); return true; }
   if(t.dataset.liteloc){ if(!navigator.geolocation){ toast("This phone can't share its location"); return true; }
@@ -622,6 +648,7 @@ function liteChange(t){
   if(t.dataset.liteevtime){ const a = t.dataset.liteevtime, key = LITE.day || ymd(new Date()), lg = dayLog(key); if(!t.value) return true; (lg.ev=lg.ev||{})[a] = t.value; save(); render(); toast("Changed to "+niceTime(t.value)); return true; }
   if(t.dataset.alert){ S[t.dataset.alert] = t.checked; save(); return true; }
   if(t.dataset.liteq){ const v = Number(t.value); if(v>0) LITE.pick[t.dataset.liteq] = v; LITE.other = (document.getElementById("lite-other")||{}).value||""; render(); return true; }
+  if(t.dataset.litefiberok){ const s = S.supplements.find(x=>x.id===t.dataset.litefiberok); if(s){ s.fiberOk = !t.checked; save(); render(); toast(t.checked ? s.name+" waits after high fiber" : s.name+" stays put after high fiber"); } return true; }
   if(t.dataset.litewhen){ const [sid,a] = t.dataset.litewhen.split(":"), s = S.supplements.find(x=>x.id===sid) || (S.routine||[]).find(x=>x.id===sid); if(!s) return true;
     s.whens = (s.whens||[]).filter(x=>x!==a); if(t.checked) s.whens.push(a); s.whens.sort((x,y)=>LITE_ANCHORS.findIndex(v=>v[0]===x)-LITE_ANCHORS.findIndex(v=>v[0]===y)); save(); liteSumRefresh(sid); return true; }
   if(t.dataset.liteafter){ const s = S.supplements.find(x=>x.id===t.dataset.liteafter) || (S.routine||[]).find(x=>x.id===t.dataset.liteafter); if(s){ s.afterH = Number(t.value)||0; save(); liteSumRefresh(s.id); } return true; }
@@ -631,3 +658,70 @@ view.addEventListener("keydown", e=>{ if(e.target.id==="lite-other" && e.key==="
 view.addEventListener("input", e=>{ if(e.target.id==="lite-time"){ LITE.time = e.target.value; return; } if(e.target.id!=="lite-q") return; const q = e.target.value.trim().toLowerCase();
   for(const b of document.querySelectorAll("#lite-plist [data-litepick]")) b.style.display = !q || b.dataset.n.includes(q) ? "" : "none"; });
 setInterval(()=>{ if(TAB==="lite" && !LITE.eat && !document.querySelector("#view input:focus, #view select:focus") && !document.querySelector("#view details[open]")) render(); }, 60000);
+/* Saturated fat and the week's protein mix. Off until you set a daily limit (eatGoals.satFatG); the weekly counts show only once you set them.
+   Grams per serving (3 to 4 oz meat or fish, 1 oz cheese, 2 tbsp cream cheese, 1 egg, 1 tbsp butter), rounded from USDA FoodData Central.
+   A label's saturated fat wins. kind: red = red meat meal, fish, cheese = a cheese serving. */
+const SAT_ID = { chicken:1, bison:3.5, lamb:8, steak:5, beefcheek:5, groundbeef:7, beefstew:5, elk:1.5, groundlamb:9, duck:4, beefliver:1.5, chickenliver:1,
+  sablefish:3, trout:1.5, salmon:2.5, salmoncan:1.5, sardines:1.5, cod:0.2, mackerel:3, anchovies:1, tuna:0.3,
+  m_shredded:5, m_bison:3.5, m_patties:6, m_meatballs:6, m_barbacoa:5, m_chickenstew:1.5, m_lambstew:6, soupbones:1,
+  eggs:1.6, yogurt:2.5, feta:4, mozz:4, creamcheese:6, tofu:1, edamame:0.5, walnuts:1.7, pepitas:1.7, sunflower:1.3, hemp:1, cacaonibs:4, bitterchoc:5 };
+const SAT_KIND = { bison:"red", lamb:"red", steak:"red", beefcheek:"red", groundbeef:"red", beefstew:"red", elk:"red", groundlamb:"red", beefliver:"red",
+  m_shredded:"red", m_bison:"red", m_patties:"red", m_meatballs:"red", m_barbacoa:"red", m_lambstew:"red",
+  sablefish:"fish", trout:"fish", salmon:"fish", salmoncan:"fish", sardines:"fish", cod:"fish", mackerel:"fish", anchovies:"fish", tuna:"fish",
+  feta:"cheese", mozz:"cheese", creamcheese:"cheese" };
+/* Typed words, most specific first; each match is taken out before the next is looked for. */
+const SAT_WORDS = [
+  [/\bcream cheese\b/i, 6, "cheese"], [/\b(?:fresh )?mozzarella\b/i, 4, "cheese"], [/\bfeta\b/i, 4, "cheese"], [/\b(?:goat|parmesan|cheddar|swiss|jack)? ?cheese\b/i, 5, "cheese"],
+  [/\bgyros?(?: meat)?\b/i, 8, "red"], [/\bground (?:beef|lamb)\b|\bburgers?\b/i, 7, "red"], [/\blamb\b/i, 8, "red"], [/\b(?:bacon|sausages?|pork belly)\b/i, 6, "red"],
+  [/\bsteak\b|\bbeef\b|\bpork\b/i, 5, "red"], [/\bbison\b|\bbuffalo\b/i, 3.5, "red"], [/\belk\b|\bvenison\b/i, 1.5, "red"],
+  [/\bsalmon\b|\bmackerel\b|\bsablefish\b/i, 2.5, "fish"], [/\bsardines?\b|\btrout\b|\banchov(?:y|ies)\b/i, 1.5, "fish"], [/\btuna\b|\bcod\b|\bhalibut\b|\bshrimp\b|\bscallops?\b|\bfish\b/i, 0.5, "fish"],
+  [/\bchicken thighs?\b|\bdark meat\b|\bduck\b/i, 3, ""], [/\bchicken\b|\bturkey\b/i, 1, ""], [/\beggs?\b/i, 1.6, ""],
+  [/\bbutter\b|\bghee\b/i, 7, ""], [/\bcoconut\b/i, 10, ""], [/\byogurt\b/i, 2.5, ""], [/\bwalnuts?\b|\bpecans?\b|\bnuts\b/i, 1.7, ""]
+];
+function satLabel(it){
+  let c = []; try{ c = (JSON.parse(localStorage.getItem("pantryplanner.v1")||"{}").custom)||[]; }catch(_){}
+  const n = String(it.n||"").trim().toLowerCase(), x = c.find(x=>x.id===it.id) || c.find(x=>x.n && x.n.trim().toLowerCase()===n);
+  const v = x && x.label && x.label.satFat; return v==null || v==="" || isNaN(+v) ? null : +v;
+}
+/* One food: [grams, kinds]. */
+function satOf(it){
+  const q = Number(it.q)||1, lab = satLabel(it);
+  if(lab!=null) return [lab*q, []];
+  if(SAT_ID[it.id]!=null) return [SAT_ID[it.id]*q, SAT_KIND[it.id] ? [SAT_KIND[it.id]] : []];
+  let txt = String(it.n||"").replace(/\b(?:[a-z]+\s+){0,2}(?:broth|stock|bouillon)\b/gi, " "), g = 0; const kinds = [];
+  for(const [re, v, k] of SAT_WORDS) if(re.test(txt)){ g += v; if(k) kinds.push(k); txt = txt.replace(new RegExp(re.source, "gi"), " "); }
+  return [g*q, kinds];
+}
+function satDay(key){
+  const ate = ((S.log[key]||{}).ate)||[], out = { g:0, red:0, fish:0, cheese:0, top:[] };
+  for(const a of ate){ const kinds = new Set();
+    for(const it of (a.items||[])){ const [g, ks] = satOf(it); out.g += g; if(g>=3) out.top.push([it.n, g]);
+      for(const k of ks){ if(k==="cheese") out.cheese += Number(it.q)||1; else kinds.add(k); } }
+    for(const k of kinds) out[k]++; }
+  return out;
+}
+function satGoals(){ const G = S.eatGoals||{}; return { sat:Number(G.satFatG)||0, red:Number(G.weekRed)||0, fish:Number(G.weekFish)||0, cheese:Number(G.weekCheese)||0 }; }
+function satWeek(key){
+  const w = { red:0, fish:0, cheese:0, cheeseRedDays:0 }, d0 = parseYmd(key);
+  for(let i=0;i<7;i++){ const k = ymd(new Date(d0.getTime()-i*864e5)), d = satDay(k); w.red += d.red; w.fish += d.fish; w.cheese += d.cheese; if(d.cheese && d.red) w.cheeseRedDays++; }
+  return w;
+}
+function ECK_EXTRA_SUM(key){ const G = satGoals(); if(!G.sat) return ""; return ` · about ${Math.round(satDay(key).g)}/${G.sat} g sat fat`; }
+function ECK_EXTRA(key){
+  const G = satGoals();
+  const sel = (k, lab, opts, v)=>`<label style="display:flex;gap:8px;align-items:center;font-weight:400">${lab}<select data-eckgoal="${k}" style="width:auto">${opts.map(o=>`<option value="${o}" ${o===v?"selected":""}>${o===0?(k==="satFatG"?"Off":"Not set"):o}</option>`).join("")}</select></label>`;
+  const setHtml = `<details><summary><small>Saturated fat and the week's mix${G.sat?": change":" (optional)"}</small></summary><div class="stack" style="gap:6px">
+    ${sel("satFatG","Saturated fat a day (g)",[0,8,10,12,13,15,18,20],G.sat)}
+    ${sel("weekRed","Red meat meals a week, at most",[0,1,2,3,4,5,7],G.red)}
+    ${sel("weekFish","Fish meals a week, at least",[0,1,2,3,4,5,7],G.fish)}
+    ${sel("weekCheese","Cheese servings a week, at most",[0,1,2,3,4,5,7],G.cheese)}
+    <small class="muted">Off until you pick a number. Ask your care team what fits you. Grams are estimates per serving (4 oz meat or fish, 1 oz cheese, 2 tbsp cream cheese) from USDA FoodData Central, and a label's saturated fat wins. Oils aren't counted.</small></div></details>`;
+  if(!G.sat) return `<div style="margin-top:8px">${setHtml}</div>`;
+  const d = satDay(key), w = satWeek(key), over = d.g > G.sat;
+  const line = (lab, v, goal, max)=>goal ? `${lab} ${v} of ${goal}${max ? (v>goal?" (over)":" at most") : (v>=goal?" ✓":"")}` : `${lab} ${v}`;
+  const top = d.top.sort((a,b)=>b[1]-a[1]).slice(0,3).map(([n,g])=>`${esc(n)} about ${Math.round(g)} g`).join(", ");
+  return `<div class="stack" style="gap:4px;margin-top:8px"><b>Saturated fat: about ${Math.round(d.g)} of ${G.sat} g${over?" (over)":""}</b>
+    ${top?`<small class="muted">Most from: ${top}.${over?" Fish, skinless chicken or beans usually keep it lower.":""}</small>`:""}
+    <small class="muted">Last 7 days: ${line("red meat meals", w.red, G.red, true)} · ${line("fish meals", w.fish, G.fish, false)} · ${line("cheese", w.cheese, G.cheese, true)}${w.cheeseRedDays?` · cheese and red meat on the same day ${w.cheeseRedDays} time${w.cheeseRedDays>1?"s":""}`:""}</small>
+    ${setHtml}</div>`;
+}

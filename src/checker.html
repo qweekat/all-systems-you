@@ -240,7 +240,9 @@ footer a, .lede a { color: var(--accent); }
   // Setup's food groups carry a ready-made pattern (pat), which also catches plurals and dishes made from the food.
   const userRule = (level, x) => { const p = x && x.pat || userPat(x && x.word); return p ? { level, re: new RegExp('(?<![\\p{L}\\p{N}])(?:' + p + ')(?![\\p{L}\\p{N}])', 'giu'), label: x.label || x.word, why: x.why || 'From your rules.' } : null; };
   const USER_OK = ((USER_RULES && USER_RULES.ok) || []).map(x => userRule('ok', x)).filter(Boolean);
-  const USER_EXTRA = ((USER_RULES && USER_RULES.extra) || []).filter(x => x && ['avoid', 'limit', 'ask', 'note'].includes(x.level)).map(x => userRule(x.level, x)).filter(Boolean);
+  // Your own rules come first, then lists of any kind (diagnosis lists, diet tiers, flare-up and other lists), so a list never overrides a rule you set.
+  const LIST_TAG = x => !!(x.diag || x.tier2 || x.flare || x.heart || x.bt || x.list);
+  const USER_EXTRA = ((USER_RULES && USER_RULES.extra) || []).filter(x => x && ['avoid', 'limit', 'ask', 'note'].includes(x.level)).sort((x, y) => LIST_TAG(x) - LIST_TAG(y)).map(x => userRule(x.level, x)).filter(Boolean);
   const spacingText = R.spacingMin % 60 === 0 ? `${R.spacingMin / 60} hour${R.spacingMin === 60 ? '' : 's'}` : `${R.spacingMin} minutes`;
   const PACKS_ON = USER_RULES && Array.isArray(USER_RULES.packs) ? USER_RULES.packs : ['medicines'];
   // ---------- Starter lists. DRAFTS: not yet reviewed by a clinician. Each person turns them on under My rules. ----------
@@ -261,6 +263,7 @@ footer a, .lede a { color: var(--accent); }
     low_mold: { name: 'Low-mold, Tier 1 (draft)', rules: [
       ['ok', 'fresh mozzarella|black pepper', '', ''],
       ['avoid', 'mushrooms?|shiitakes?|portobellos?|cremini|morels?|chanterelles?', 'Mushrooms', 'Fungi. Most low-mold diets leave them out.', ['break-the-mold']],
+      ['avoid', 'red yeast rice', 'Red yeast rice', 'A fermented rice supplement that can carry citrinin, a mold toxin. Ask your care team before taking it.', ['nccih-red-yeast-rice', 'break-the-mold']],
       ['avoid', 'yeast|nutritional yeast|brewer\'?s yeast', 'Yeast', 'Common on low-mold diets\' avoid lists.', ['break-the-mold']],
       ['avoid', 'bee propolis|propolis|psilocybin|magic mushrooms?', 'Propolis or psilocybin', 'On the Break the Mold supplement avoid list.', ['break-the-mold']],
       ['ask', 'saccharomyces boulardii|s\\.? ?boulardii|boulardii', 'S. boulardii (a yeast probiotic)', 'Break the Mold lists it. If your provider prescribed it, go by them.', ['break-the-mold']],
@@ -336,6 +339,11 @@ footer a, .lede a { color: var(--accent); }
   const RULES_SOURCE = 'Starter lists on: ' + (Object.entries(STARTER_PACKS).filter(([id]) => PACKS_ON.includes(id)).map(([, p]) => p.name).join(', ') || 'none') + '.' + (BREAKS_ON.length ? ' Food breaks on: ' + BREAKS_ON.map(b => b.label + ' until ' + untilText(b)).join(', ') + '.' : '') + ' Change them on My rules in all systems you.';
   // Your own rules go first: "never flag" words, then words you added, then the built-in list.
   const RULES = [...BREAK_RULES, ...USER_OK, ...USER_EXTRA, ...BUILTIN_RULES.map(r => ({ ...r, why: r.why.replace('2 hours', spacingText) }))];
+  // Allergies and medicine warnings still show when your own rule calls a food fine (it says so beside the warning).
+  const SAFETY_RULES = [
+    ...((USER_RULES && USER_RULES.extra) || []).filter(x => x && x.level === 'avoid' && (x.src || []).includes('fda-allergens')).map(x => userRule('avoid', x)).filter(Boolean),
+    ...(PACKS_ON.includes('medicines') && STARTER_PACKS.medicines ? STARTER_PACKS.medicines.rules.filter(r => r[0] !== 'ok') : []).map(([level, p, label, why, src]) => ({ level, re: new RegExp('\\b(?:' + p + ')\\b', 'gi'), label, why, src: src || [] }))
+  ].map(r => ({ ...r, why: r.why + ' You marked this food fine, but this warning still applies.' }));
   // Household: people who share meals, set on the app's Household page. Each person is checked against their own rules.
 /*HOUSEHOLD*/
   const HHH = HH.fromStorage('dailyhelper.v1'); HH.style();
@@ -364,6 +372,17 @@ footer a, .lede a { color: var(--accent); }
         if (taken.some(([a, b, k]) => s < b && e > a && (k !== 'ok' || (s >= a && e <= b)))) continue;
         taken.push([s, e, r.level === 'ok' ? 'ok' : 'hit']);
         if (r.level !== 'ok') hits.push({ rule: r, s, e, word: m[0] });
+      }
+    }
+    for (const r of SAFETY_RULES) {
+      r.re.lastIndex = 0;
+      let m;
+      while ((m = r.re.exec(text))) {
+        if (!m[0]) { r.re.lastIndex++; continue; }
+        const s = m.index, e = s + m[0].length;
+        if (!taken.some(([a, b, k]) => k === 'ok' && s < b && e > a) || taken.some(([a, b, k]) => k !== 'ok' && s < b && e > a)) continue;
+        taken.push([s, e, 'hit']);
+        hits.push({ rule: r, s, e, word: m[0] });
       }
     }
     return hits.sort((a, b) => a.s - b.s);

@@ -288,12 +288,19 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   // Setup's food groups carry a ready-made pattern (pat), which also catches plurals and dishes made from the food.
   const userRule = (level, x) => { const p = x && x.pat || userPat(x && x.word); return p ? { level, re: new RegExp('(?<![\\p{L}\\p{N}])(?:' + p + ')(?![\\p{L}\\p{N}])', 'giu'), label: x.label || x.word, why: x.why || 'From your rules.' } : null; };
   const USER_OK = ((USER_RULES && USER_RULES.ok) || []).map(x => userRule('ok', x)).filter(Boolean);
-  const USER_EXTRA = ((USER_RULES && USER_RULES.extra) || []).filter(x => x && ['avoid', 'limit', 'ask', 'note'].includes(x.level)).map(x => userRule(x.level, x)).filter(Boolean);
+  // Your own rules come first, then lists of any kind (diagnosis lists, diet tiers, flare-up and other lists), so a list never overrides a rule you set.
+  const LIST_TAG = x => !!(x.diag || x.tier2 || x.flare || x.heart || x.bt || x.list);
+  const USER_EXTRA = ((USER_RULES && USER_RULES.extra) || []).filter(x => x && ['avoid', 'limit', 'ask', 'note'].includes(x.level)).sort((x, y) => LIST_TAG(x) - LIST_TAG(y)).map(x => userRule(x.level, x)).filter(Boolean);
   const spacingText = R.spacingMin % 60 === 0 ? `${R.spacingMin / 60} hour${R.spacingMin === 60 ? '' : 's'}` : `${R.spacingMin} minutes`;
   const PACKS_ON = USER_RULES && Array.isArray(USER_RULES.packs) ? USER_RULES.packs : ['medicines'];
 /*PACKS*/
   // Your own rules go first: "never flag" words, then words you added, then the built-in list.
   const RULES = [...BREAK_RULES, ...USER_OK, ...USER_EXTRA, ...BUILTIN_RULES.map(r => ({ ...r, why: r.why.replace('2 hours', spacingText) }))];
+  // Allergies and medicine warnings still show when your own rule calls a food fine (it says so beside the warning).
+  const SAFETY_RULES = [
+    ...((USER_RULES && USER_RULES.extra) || []).filter(x => x && x.level === 'avoid' && (x.src || []).includes('fda-allergens')).map(x => userRule('avoid', x)).filter(Boolean),
+    ...(PACKS_ON.includes('medicines') && STARTER_PACKS.medicines ? STARTER_PACKS.medicines.rules.filter(r => r[0] !== 'ok') : []).map(([level, p, label, why, src]) => ({ level, re: new RegExp('\\b(?:' + p + ')\\b', 'gi'), label, why, src: src || [] }))
+  ].map(r => ({ ...r, why: r.why + ' You marked this food fine, but this warning still applies.' }));
   // Household: people who share meals, set on the app's Household page. Each person is checked against their own rules.
 /*HOUSEHOLD*/
   const HHH = HH.fromStorage('dailyhelper.v1'); HH.style();
@@ -317,6 +324,17 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
         if (taken.some(([a, b, k]) => s < b && e > a && (k !== 'ok' || (s >= a && e <= b)))) continue;
         taken.push([s, e, r.level === 'ok' ? 'ok' : 'hit']);
         if (r.level !== 'ok') hits.push({ rule: r, word: m[0] });
+      }
+    }
+    for (const r of SAFETY_RULES) {
+      r.re.lastIndex = 0;
+      let m;
+      while ((m = r.re.exec(text))) {
+        if (!m[0]) { r.re.lastIndex++; continue; }
+        const s = m.index, e = s + m[0].length;
+        if (!taken.some(([a, b, k]) => k === 'ok' && s < b && e > a) || taken.some(([a, b, k]) => k !== 'ok' && s < b && e > a)) continue;
+        taken.push([s, e, 'hit']);
+        hits.push({ rule: r, word: m[0] });
       }
     }
     return hits;
@@ -665,7 +683,9 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   function queueReady() { clearTimeout(readyT); readyT = setTimeout(() => { try { writeReady(); } catch (e) {} }, 50); }
 
   let ITEM = {}, RECIPE = {};
+  var NOEAT = {};
   function rebuild() {
+    NOEAT = noEatAll();
     ITEM = Object.fromEntries(ITEMS.map(i => [i.id, i]));
     for (const c of state.custom) ITEM[c.id] = { id: c.id, n: c.n, c: c.c || guessCat(c.n), alias: '', make: '', custom: true, label: c.label };
     RECIPE = Object.fromEntries([...RECIPES, ...state.mine].map(r => [r.id, r]));
@@ -702,7 +722,10 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   const lvlOf = hits => worst(hits);
   const rank = l => l ? ORDER.indexOf(l) : 99;   // lower is more serious
   // Stand-ins that your rules say to avoid are skipped when another one fits.
-  const idsOf = e => cgMap(Array.isArray(e[0]) ? e[0] : [e[0]]);
+  // Foods and meals you don't eat (state.noEat, plus the daily app's S.noEat): they quietly drop out of suggestions. Not a warning.
+  function noEatAll() { const o = Object.assign({}, state.noEat || {}); try { const h = JSON.parse(localStorage.getItem('dailyhelper.v1') || 'null'); Object.assign(o, (h && h.noEat) || {}); } catch (e) {} return o; }
+  const idsOf = e => { const ids = cgMap(Array.isArray(e[0]) ? e[0] : [e[0]]), k = ids.filter(id => !NOEAT[id]); return k.length ? k : ids; };
+  const noEatR = r => !!NOEAT[r.id] || r.ings.some(e => !e[2] && cgMap(Array.isArray(e[0]) ? e[0] : [e[0]]).every(id => NOEAT[id]));
   // ---------- Can't get it ----------
   // state.cantGet[id] = { until: 'YYYY-MM-DD', to: id or '' }. Until then, meals use "to" instead (or skip it).
   const cgYmd = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
@@ -1169,7 +1192,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   // ---------- Nutrition label photo (only when served by the app, which reads the photo offline) ----------
   const LABEL_FIELDS = [['serving', 'Serving size', 'text'], ['servings', 'Servings per container', 'text'], ['calories', 'Calories', 'num'],
     ['carbs', 'Total carbs (g)', 'num'], ['fiber', 'Fiber (g)', 'num'], ['sugar', 'Total sugars (g)', 'num'], ['addedSugar', 'Added sugars (g)', 'num'],
-    ['protein', 'Protein (g)', 'num'], ['fat', 'Fat (g)', 'num'], ['sodium', 'Sodium (mg)', 'num']];
+    ['protein', 'Protein (g)', 'num'], ['fat', 'Fat (g)', 'num'], ['satFat', 'Saturated fat (g)', 'num'], ['sodium', 'Sodium (mg)', 'num'],
+    ['veg', 'Vegetable servings in one (for homemade food, optional)', 'num']];
   let label = null;
   // Shown only when a label reader answers (the desktop install has one; plain web hosting doesn't).
   document.getElementById('btn-label').hidden = true;
@@ -1334,6 +1358,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
       <details><summary>Ingredients and steps</summary><ul>${ingList}</ul>${r.steps ? `<p class="small" style="margin-top:6px;white-space:pre-line">${esc(r.steps)}</p>` : ''}</details>
       <div class="row">
         <button class="btn sm ${inPlan ? '' : 'primary'}" data-add="${r.id}">Add to plan</button>
+        <button class="btn sm ghost" data-noeat="${r.id}">I don't eat this</button>
         ${inPlan ? `<span class="small muted">In plan ×${inPlan}</span>` : ''}
       </div>
     </article>`;
@@ -1349,7 +1374,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   const B_BFAST = { prot: ['eggs', 'm_hbeggs', 'tofu', 'm_shredded', 'turkey', 'chicken'], veg: ['spinach', 'tomato', 'greens', 'bellpepper', 'mushrooms', 'zucchini'], base: ['tortillas', 'sweetpotato', 'potato'], flav: ['salsa', 'herbs', 'cheese'] };
   function buildPools() {
     const fits = id => worst(itemHits(id)) !== 'avoid';
-    const ok = ids => ids.filter(id => ITEM[id] && has(id) && fits(id));
+    const ok = ids => ids.filter(id => ITEM[id] && has(id) && fits(id) && !NOEAT[id]);
     const mine = c => state.custom.filter(x => (x.c || 'other') === c && state.pantry[x.id] && fits(x.id)).map(x => x.id);
     if (BUILD.slot === 'breakfast') return { prot: ok(B_BFAST.prot), veg: ok(B_BFAST.veg), base: ok(B_BFAST.base), flav: ok(B_BFAST.flav), bfast: 1 };
     return { prot: [...ok(B_PROT), ...mine('meat')], veg: [...ok(B_VEG), ...mine('produce')], base: ok(B_BASE), flav: ok(B_FLAV) };
@@ -1397,7 +1422,9 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     renderBuild();
     const f = document.getElementById('meal-filter');
     f.innerHTML = [['all', 'All'], ...TYPES].map(([k, n]) => `<button class="chip" data-filter="${k}" aria-pressed="${state.filter === k}">${esc(n)}</button>`).join('');
-    const list = Object.values(RECIPE).filter(r => state.filter === 'all' ? r.t !== 'batch' : r.t === state.filter);
+    NOEAT = noEatAll();
+    for (const id of Object.keys(state.plan || {})) if (RECIPE[id] && noEatR(RECIPE[id])) { delete state.plan[id]; save(); }
+    const list0 = Object.values(RECIPE).filter(r => state.filter === 'all' ? r.t !== 'batch' : r.t === state.filter), list = list0.filter(r => !noEatR(r));
     const all = list.map(r => { const nd = needs(r); return { r, buy: hardBuy(nd).length, cook: nd.cook.size, off: recipeHits(r).lvl === 'avoid' }; })
       .sort((a, b) => a.buy - b.buy || a.cook - b.cook || a.r.n.localeCompare(b.r.n));
     const scored = all.filter(x => !x.off);
@@ -1410,7 +1437,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     ];
     document.getElementById('meal-groups').innerHTML = groups.filter(g => g[1].length).map(([h, xs]) =>
       `<div class="section-h"><h2>${h}</h2><span class="small muted">${xs.length}</span></div><div class="grid">${xs.map(x => mealCard(x.r)).join('')}</div>`
-    ).join('') + (state.filter === 'all' ? '<p class="small muted">Batch-cooking recipes are under the Batch cooking filter.</p>' : '');
+    ).join('') + (state.filter === 'all' ? '<p class="small muted">Batch-cooking recipes are under the Batch cooking filter.</p>' : '')
+      + (Object.keys(NOEAT).length ? `<p class="small muted">Not suggested, because you don't eat them: ${Object.entries(NOEAT).map(([id, n]) => (state.noEat || {})[id] ? `${esc(n)} <button class="btn sm ghost" data-noeatback="${esc(id)}">bring back</button>` : esc(n)).join(', ')}.${list0.length > list.length ? ` ${list0.length - list.length} meal${list0.length - list.length === 1 ? '' : 's'} hidden.` : ''}</p>` : '');
   }
   document.getElementById('meal-filter').addEventListener('click', e => {
     const k = e.target.dataset.filter;
@@ -1418,6 +1446,8 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
     state.filter = k; save(); renderMeals();
   });
   document.getElementById('meal-groups').addEventListener('click', e => {
+    if (e.target.dataset.noeat) { const r = RECIPE[e.target.dataset.noeat]; (state.noEat = state.noEat || {})[r.id] = r.n; delete state.plan[r.id]; save(); renderMeals(); renderCounts(); toast(`Won't suggest ${r.n} again`); return; }
+    if (e.target.dataset.noeatback) { delete (state.noEat || {})[e.target.dataset.noeatback]; save(); renderMeals(); renderCounts(); toast('Back in your suggestions'); return; }
     const id = e.target.dataset.add;
     if (!id) return;
     state.plan[id] = (state.plan[id] || 0) + 1;
@@ -1935,7 +1965,7 @@ footer { color: var(--muted); font-size: 0.85rem; display: flex; flex-direction:
   function renderCounts() {
     document.getElementById('n-pantry').textContent = Object.keys(state.pantry).filter(id => ITEM[id]).length;
     // Meals you can make without buying anything, counting ones that need a batch cook from what you have.
-    document.getElementById('n-ready').textContent = Object.values(RECIPE).filter(r => r.t !== 'batch' && recipeHits(r).lvl !== 'avoid' && !hardBuy(needs(r)).length).length;
+    document.getElementById('n-ready').textContent = Object.values(RECIPE).filter(r => r.t !== 'batch' && !noEatR(r) && recipeHits(r).lvl !== 'avoid' && !hardBuy(needs(r)).length).length;
     document.getElementById('n-plan').textContent = planEntries().reduce((a, [, n]) => a + n, 0);
   }
   function render() {

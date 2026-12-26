@@ -330,7 +330,7 @@ function defaultTodo(){ return [
    Every number starts blank: the app never guesses a target. Blank means the rule is off. */
 function defaultRules(){
   return {carbsPerDay:null, carbsPerMeal:null, glLow:10, glHigh:20, fiberGoal:null, ramp:[null,null,null,null],
-    beansPerDay:null, nutsSeedsTbsp:null, oilTspPerMeal:null, spacingMin:null,
+    beansPerDay:null, nutsSeedsTbsp:null, oilTspPerMeal:null, spacingMin:null, fiberMealMin:null,
     extra:[], ok:[], packs:["medicines"], breaks:[]};
 }
 /* Starter food lists live in the meal checker (STARTER_PACKS). Drafts until a clinician reviews them. */
@@ -405,6 +405,34 @@ function expireBreaks(){
 }
 const BK_KEY = "dailyhelper.backups";
 /* Combine: add what another copy has (a phone's or a computer's) without losing anything here. Settings here stay. */
+/* An update file: {update:{id, title, ...}}. It only adds or changes the things it names, and the same id is never applied twice.
+   Keys: supplements/routine {id:{set, note}}, addSupplements, addRoutine, addLabs, labs {id:{note}}, labNotes [{date, note}],
+   addVisits, addDoctor, addRules, eatGoals, rules {key:value}. */
+function applyUpdate(u){
+  S.updatesApplied = S.updatesApplied || {};
+  if(u.id && S.updatesApplied[u.id]){ toast("Already added: "+(u.title||u.id)); return; }
+  let n = 0;
+  const upd = (list, ch)=>{ for(const [id,c] of Object.entries(ch||{})){ const x = (list||[]).find(y=>y.id===id); if(!x || !c) continue;
+    if(c.set && typeof c.set==="object") Object.assign(x, c.set);
+    if(c.note && !(x.notes||"").includes(c.note)) x.notes = ((x.notes||"")+" "+c.note).trim();
+    n++; } };
+  upd(S.supplements, u.supplements); upd(S.routine, u.routine);
+  const addTo = (f, xs, base)=>{ for(const x of (xs||[])) if(x && x.id && !(S[f]||[]).some(y=>y.id===x.id)){ (S[f]=S[f]||[]).push(Object.assign({}, base||{}, x)); n++; } };
+  addTo("supplements", u.addSupplements, {name:"", dose:"", times:"", how:"", active:false, notes:""});
+  addTo("routine", u.addRoutine, {name:"", active:false, notes:""});
+  addTo("visits", u.addVisits);
+  for(const q of (u.addDoctor||[])) if(q && q.text && !(S.doctor||[]).some(y=>y.id===q.id || y.text===q.text)){ (S.doctor=S.doctor||[]).push(Object.assign({id:"q"+Date.now()+n, answer:"", added:ymd(new Date())}, q)); n++; }
+  for(const x of (u.addLabs||[])) if(x && x.id && x.name && x.date && !(S.labs||[]).some(y=>y.id===x.id || (String(y.name).toLowerCase()===String(x.name).toLowerCase() && y.date===x.date))){ (S.labs=S.labs||[]).push(x); n++; }
+  for(const [id,c] of Object.entries(u.labs||{})){ const x = (S.labs||[]).find(y=>y.id===id); if(x && c && c.note && !(x.note||"").includes(c.note)){ x.note = ((x.note||"")+" "+c.note).trim(); n++; } }
+  for(const c of (u.labNotes||[])) for(const x of (S.labs||[])) if(c && c.note && x.date===c.date && !(x.note||"").includes(c.note)){ x.note = ((x.note||"")+" "+c.note).trim(); n++; }
+  S.rules = S.rules || {};
+  for(const x of (u.addRules||[])) if(x && x.word && !((S.rules.extra||[]).some(y=>y.word===x.word))){ (S.rules.extra=S.rules.extra||[]).push(x); n++; }
+  for(const [k,v] of Object.entries(u.rules||{})) if(k!=="extra" && k!=="ok"){ S.rules[k] = v; n++; }
+  if(u.eatGoals && typeof u.eatGoals==="object"){ S.eatGoals = Object.assign({}, S.eatGoals||{}, u.eatGoals); n++; }
+  if(u.id) S.updatesApplied[u.id] = ymd(new Date());
+  if(n) logRule("Update file: "+(u.title||u.id||"no name"));
+  save(); render(); toast((u.title||"Update")+": "+n+" change"+(n===1?"":"s"));
+}
 function combineFrom(v){
   const o = merge(v); let days = 0, items = 0;
   for(const [k,ol] of Object.entries(o.log||{})){
@@ -448,6 +476,7 @@ const RULE_FIELDS = [
   ["beansPerDay","Bean servings","1/2-cup servings a day","Only if you were told to limit them."],
   ["nutsSeedsTbsp","Nuts and seeds","tbsp a day","Only if you were told to limit them."],
   ["oilTspPerMeal","Added oil","tsp a meal, at most","Only if you were told to limit it."],
+  ["fiberMealMin","After a high-fiber meal","minutes before supplements and medicines","Optional. Once set, Lite shows a High fiber now button that moves anything not taken yet to this long after. "+ASK],
   ["spacingMin","Binder spacing","minutes from meds and supplements","For fiber or binder supplements. "+ASK],
   ["glLow","Low glycemic load","per meal, at or under","10 is the common cutoff."],
   ["glHigh","High glycemic load","per meal, at or over","20 is the common cutoff."]
@@ -1170,6 +1199,63 @@ const DIAGNOSES = {
     qs: ["I have fatty liver. What diet changes do you want me to make for it?", "Should we track my liver with labs or an ultrasound or FibroScan, and how often?", "Do any of my medicines or supplements affect my liver?", "Is weight loss a goal for me with fatty liver, and if so, how much?"],
   },
 };
+/* ---------- Blood type food lists (optional, off until you turn them on) ----------
+   Entering a blood type does nothing by itself. Ticking "Flag foods on my type's list" adds that type's avoid list to
+   Foods to flag (entries tagged bt), where each food can be turned off or removed. The lists only add warnings: nothing here
+   marks a food as fine, and your own rules, allergies and medicine warnings come first.
+   [key, level, label, words, why]. Words in our own wording, from the source named in src. */
+const BT_WHY = "On the blood type %T avoid list. Studies haven't shown blood type is why this diet helps, so keep what works for you.";
+const BLOOD_TYPE_LISTS = {
+  O: { name: "Blood type O avoid list", src: "Peter D'Adamo's type O food list (typebase version 4.3, October 2000, based on Eat Right 4 Your Type and Cook Right 4 Your Type), checked against a later practitioner summary and the author's corrections", srcIds: ["dadamo-typebase-o-2000", "dadamo-type-o", "dadamo-errata", "cusack-2013"],
+    rules: [
+      ["meat", "avoid", "Pork, bacon, ham and goose", "pork|bacon|ham|goose"],
+      ["seafood", "avoid", "Some seafood: barracuda, catfish, caviar, conch, pickled herring, lox and octopus", "barracuda|catfish|caviar|conch|pickled herring|lox|smoked salmon|octopus"],
+      ["dairy", "avoid", "Milk, buttermilk, kefir, cream, sour cream, ice cream, whey and most cheeses (cream cheese and goat cheese too)", "(?<!coconut |almond |oat |rice |hemp |cashew |flax |soy )milk|buttermilk|kefir|half and half|half-and-half|sour cream|ice cream|sherbet|whey|casein|(?<!farmer |farmer's |feta |mozzarella )cheeses?|cheddar|gouda|edam|brie|camembert|ricotta|parmesan|provolone|gruyere|swiss cheese|monterey jack|colby|munster|muenster|neufchatel|paneer|jarlsberg|emmenthal|emmental"],
+      ["yogurt", "limit", "Yogurt: rarely, 0 to 1 times a week", "yogurt|yoghurt", "On the blood type %T list as rare, 0 to 1 times a week. Studies haven't shown blood type is why this diet helps, so keep what works for you."],
+      ["dairyocc", "limit", "Butter, ghee, eggs, feta, mozzarella and farmer cheese: a few times a month", "(?<!peanut |almond |nut |seed |sunflower |cashew |apple |sunbutter )butter|ghee|eggs?|feta|mozzarella|farmer cheese|farmer's cheese", "On the blood type %T list as a few times a month. Studies haven't shown blood type is why this diet helps, so keep what works for you."],
+      ["beans", "avoid", "Kidney, navy and copper beans, tamarind, and all lentils", "kidney beans?|navy beans?|copper beans?|tamarind|lentils?"],
+      ["beansocc", "limit", "Most other beans, soy and tofu (black, garbanzo, cannellini, fava, lima, green and white beans, tempeh): a few times a month", "black beans?|garbanzos?|garbanzo beans?|chickpeas?|cannellini|fava beans?|broad beans?|lima beans?|green beans?|snap beans?|northern beans?|great northern|red beans?|white beans?|soy ?beans?|edamame|mung bean sprouts|tofu|tempeh", "On the blood type %T list as a few times a month. Studies haven't shown blood type is why this diet helps, so keep what works for you."],
+      ["nuts", "avoid", "Peanuts, cashews, pistachios, Brazil nuts and poppy seeds", "peanuts?|peanut butter|cashews?|pistachios?|brazil nuts?|poppy seeds?"],
+      ["oils", "avoid", "Corn, coconut, peanut, safflower, cottonseed, borage, castor, evening primrose and wheat germ oils", "corn oil|coconut oil|peanut oil|safflower oil|cottonseed oil|borage oil|castor oil|evening primrose|wheat germ"],
+      ["grains", "avoid", "Wheat and gluten flours, couscous, corn and popcorn", "wheat|whole wheat|semolina|durum|bulgur|farro|graham|gluten flour|seitan|couscous|corn|cornmeal|corn flour|polenta|grits|popcorn|tortilla chips"],
+      ["grainsocc", "limit", "Other grains: barley, rye, spelt, kamut, millet, quinoa, amaranth, teff, tapioca, wild rice and soba: a few times a month", "barley|rye|spelt|kamut|millet|quinoa|amaranth|teff|tapioca|wild rice|soba|gluten-free bread", "On the blood type %T list as a few times a month. Studies haven't shown blood type is why this diet helps, so keep what works for you."],
+      ["oats", "limit", "Oats and oat bran (avoid if you're trying to lose weight or have ongoing inflammation)", "oats|oatmeal|oat bran|oat flour|rolled oats", "On the blood type %T list as avoid with a weight-loss goal or ongoing inflammation, and fine otherwise. Studies haven't shown blood type is why this diet helps, so keep what works for you."],
+      ["veg", "avoid", "Some vegetables: potatoes (not sweet potatoes), cabbage, Brussels sprouts, cauliflower, eggplant, mustard greens, button and shiitake mushrooms, olives, pickles, sauerkraut, capers, alfalfa sprouts, rhubarb, aloe and spirulina", "(?<!sweet )potato|(?<!sweet )potatoes|cabbage|brussels sprouts|cauliflower|eggplants?|aubergine|mustard greens|shiitakes?|button mushrooms?|white mushrooms?|olives?(?! oil)|pickles?|sauerkraut|capers|alfalfa sprouts|rhubarb|aloe|spirulina|gum arabic"],
+      ["vegocc", "limit", "Jicama: a few times a month", "jicama", "On the blood type %T list as a few times a month. Studies haven't shown blood type is why this diet helps, so keep what works for you."],
+      ["fruit", "avoid", "Some fruit: oranges, tangerines, strawberries, blackberries, cantaloupe, honeydew, coconut, avocado, lychee, plantain, and apple juice or cider", "oranges?|orange juice|tangerines?|mandarins?|clementines?|strawberry|strawberries|blackberry|blackberries|cantaloupe|honeydew|coconut(?! oil| aminos)|avocados?|guacamole|lychees?|plantains?|apple juice|apple cider(?! vinegar)"],
+      ["spices", "avoid", "Ground black and white pepper (whole peppercorns are fine), cinnamon, nutmeg, mace and vanilla", "(?<!fresh |freshly |cracked )(?:pre-?ground |ground )(?:black |white )?pepper(?!corns?)|(?<!ground |cracked )(?:black|white) pepper(?!corns?)|cinnamon|nutmeg|mace|vanilla"],
+      ["condiments", "avoid", "Ketchup, MSG, most vinegars (balsamic, cider, red wine, white), guar gum, corn syrup, dextrose, fructose and maltodextrin", "ketchup|msg|monosodium glutamate|balsamic|(?:apple )?cider vinegar|red wine vinegar|white vinegar|distilled vinegar|guar gum|corn syrup|dextrose|fructose|maltodextrin"],
+      ["drinks", "avoid", "Coffee (decaf too), black tea, soda, liquor and kombucha", "coffee|decaf|black tea|(?<!baking |club )sodas?(?! water)|soft drinks?|cola|liquor|vodka|whiskey|whisky|rum|gin|tequila|kombucha|guarana"],
+      ["herbs", "avoid", "Some herbal teas and herbs: alfalfa, burdock, echinacea, goldenseal, milk thistle, red clover, senna, St John's wort, yellow dock and others", "alfalfa tea|blue cohosh|burdock|chaparral|chrysanthemum|coltsfoot|comfrey|corn silk|echinacea|gentian|goldenseal|guggul|milk thistle|red clover|sassafras|senna|shepherd's purse|strawberry leaf|st\\.? john's wort|yellow dock"],
+    ] }
+};
+const BT_TYPES = ["O", "A", "B", "AB"];
+function btEntry(T, r){ const [k, level, label, word, why] = r; const short = label.replace(/:.*$| \(.*$/,""); return {word: short.toLowerCase(), pat: word, level, label: short, why: (why||BT_WHY).replace("%T", T), bt:T, dkey:k}; }
+function setBT(on){
+  S.rules.extra = (S.rules.extra||[]).filter(x=>!x.bt);
+  S.btOn = !!on;
+  const L = BLOOD_TYPE_LISTS[S.bloodType];
+  if(on && L) for(const r of L.rules) S.rules.extra.push(btEntry(S.bloodType, r));
+  logRule("Blood type list "+(on && L ? S.bloodType+" on" : "off")); save();
+}
+function setBTRule(k, on){
+  S.rules.extra = (S.rules.extra||[]).filter(x=>!(x.bt && x.dkey===k));
+  const L = BLOOD_TYPE_LISTS[S.bloodType], r = L && L.rules.find(x=>x[0]===k);
+  if(on && r) S.rules.extra.push(btEntry(S.bloodType, r));
+  logRule("Blood type list: "+(r?r[2]:k)+(on?" on":" off")); save();
+}
+function btPanel(){
+  const T = S.bloodType||"", L = BLOOD_TYPE_LISTS[T], on = !!S.btOn && !!L, have = new Set((S.rules.extra||[]).filter(x=>x.bt).map(x=>x.dkey));
+  return `<section class="panel"><h2>Blood type food lists (optional)</h2>
+    <p class="muted" style="margin:0">Some people follow a blood type diet and feel better on it, but studies haven't shown that blood type is the reason (<a href="https://pubmed.ncbi.nlm.nih.gov/23697707/" target="_blank" rel="noopener">2013 review</a>). Picking a type does nothing until you tick the box. The list only adds warnings: it never marks a food as fine, and your own rules, allergies and medicine warnings come first.</p>
+    <p class="muted" style="margin:0"><b>Only the type O list is in the app for now.</b> Lists for A, B and AB are coming later.</p>
+    <label>My blood type<select data-btype style="width:auto"><option value="">Not set</option>${BT_TYPES.map(x=>`<option ${x===T?"selected":""}>${x}</option>`).join("")}</select></label>
+    ${!T ? "" : !L ? `<small class="muted">The type ${esc(T)} list isn't in the app yet. It's coming later. Until then you can add foods yourself under Foods to flag.</small>`
+      : `<label class="inline" style="font-weight:400"><input type="checkbox" data-bton ${on?"checked":""}> Flag foods on the type ${esc(T)} list (avoid, plus a few to keep small)</label>
+      ${on ? `<div class="stack" style="gap:4px">${L.rules.map(([k,level,label])=>`<label class="inline" style="font-weight:400;align-items:flex-start"><input type="checkbox" data-btrule="${k}" ${have.has(k)?"checked":""}> <span>${esc(label)}</span></label>`).join("")}</div>` : `<small class="muted">It would flag: ${esc(L.rules.map(r=>r[2]).join("; "))}.</small>`}
+      <small class="muted">Versions of these lists differ. Turn off any line that doesn't fit you, or remove single foods under Foods to flag. Source: ${esc(L.src)}${typeof SOURCES_LINK!=="undefined"?SOURCES_LINK:""}.</small>`}
+  </section>`;
+}
 /* Built-in diagnoses plus the ones you add yourself (S.myDiagnoses). */
 function allDiag(){
   const out = Object.assign({}, DIAGNOSES);
@@ -1645,6 +1731,7 @@ function renderSettings(){
     <h3>Backups</h3>
     <p class="muted" style="margin:0">The app saves a copy of everything once a day and keeps the last 7 on this device. A backup file keeps your data safe if this device is lost or its browser data is cleared, so download one now and then. On an iPhone, removing the home-screen icon erases its data, and the icon and Safari keep separate copies, so save a backup first.</p>
     <small class="muted"><b>Combine</b> adds the other copy's days, ticks, water, check-ins, notes, labs and questions to what's here and keeps your settings. Use it to bring a phone and a computer copy together. <b>Replace</b> swaps everything here for the file.</small>
+    <small class="muted"><b>Update files</b> go in the same Combine button. An update file (for example one your own AI or a helper made for you) only adds or changes the things it names, such as new lab results, notes on results, questions or goals. The same update can't be added twice.</small>
     ${backups().length?`<ol class="day">${backups().map(b=>`<li><span class="t">${esc(b.date.slice(5).replace("-","/"))}</span><span></span><div class="item"><div class="title">Copy from ${esc(niceDate(b.date))}</div><button class="linkbtn" data-bkrestore="${esc(b.date)}">Go back to this copy</button></div></li>`).join("")}</ol>`:""}
     <div class="chips" style="gap:8px"><button class="btn ghost" id="bkDownload">Download a backup file</button><label class="btn ghost" style="cursor:pointer">Combine with a backup file<input type="file" id="bkCombine" accept=".json,application/json" hidden></label><label class="btn ghost" style="cursor:pointer">Replace with a backup file<input type="file" id="bkFile" accept=".json,application/json" hidden></label></div>
   </section>
@@ -1782,6 +1869,7 @@ function renderRules(){
     <p class="muted" style="margin:0">Ready-made lists the meal checker and pantry use. They're drafts until a clinician has reviewed them, so treat them as reminders, not rules. Your own lists below always come first. Each list's sources are on the <a href="sources.html">Sources page</a>.</p>
     <div class="chips" style="gap:8px 18px">${PACKS.map(([id,n,d])=>`<label class="inline" style="display:flex;gap:6px;align-items:flex-start;font-weight:400"><input type="checkbox" data-pack="${id}" ${(R.packs||[]).includes(id)?"checked":""}> <span><b>${n}</b> <small class="muted">(draft) ${d}</small></span></label>`).join("")}</div>
   </section>
+  ${btPanel()}
   <section class="panel"><h2>Foods to flag</h2>
     <p class="muted" style="margin:0">Add something new that bothers you, or something to keep occasional. These are checked along with any starter lists you turned on.</p>
     ${(R.extra||[]).length?`<ol class="day">${R.extra.map((x,i)=>`<li><span class="t"><span class="chip ${x.level==="avoid"?"pending":x.level==="ask"?"dusk":""}">${lv[x.level]||x.level}</span></span><span></span><div class="item"><div class="title">${esc(x.label||x.word)}</div>${x.why?`<div class="detail">${esc(x.why)}</div>`:""}<button class="linkbtn" data-ruledel="extra:${i}">Remove</button></div></li>`).join("")}</ol>`:""}
@@ -1791,7 +1879,7 @@ function renderRules(){
     <div><button class="btn" id="ruleAddExtra">Add to my list</button></div>
   </section>
   <section class="panel"><h2>Foods that are fine</h2>
-    <p class="muted" style="margin:0">Things you know you tolerate. These are never flagged, even if a built-in rule would catch them.</p>
+    <p class="muted" style="margin:0">Things you know you tolerate. These are never flagged, even if a starter list would catch them. An allergy or medicine warning still shows, with a note that you marked it fine.</p>
     ${(R.ok||[]).length?`<div class="chips">${R.ok.map((x,i)=>`<span class="chip">${esc(x.label||x.word)} <button class="linkbtn" style="padding:0 0 0 6px" data-ruledel="ok:${i}" aria-label="Remove ${esc(x.label||x.word)}">✕</button></span>`).join("")}</div>`:""}
     <div class="grid2"><label>Food<input type="text" id="rk-word" placeholder="e.g. lion's mane"></label></div>
     <div><button class="btn ghost" id="ruleAddOk">Add as fine</button></div>
@@ -1840,12 +1928,13 @@ function renderLabs(){
   </section>
   <section class="panel"><h2>Your results</h2>
     <small class="muted">A "check" tag means a number is marked to double-check against your paper report.</small>
+    ${labs.length?`<details class="fold"><summary>Add one note to every result from a date</summary><p class="muted" style="margin:0">For example, "Fasting 14 hours" or "Taken while sick".</p><div class="chips" style="gap:6px"><select id="ld-date" style="width:auto">${[...new Set(labs.map(x=>x.date))].sort().reverse().map(d=>`<option value="${d}">${fmtD(d)}</option>`).join("")}</select><input type="text" id="ld-note" placeholder="Note"><button class="btn ghost" id="labDateNote">Add to all</button></div></details>`:""}
     <div class="labs">${[...byName].map(([name,xs])=>{ const x=xs[0], f=labFlag(x);
       return `<div class="labrow"><div class="labname"><b>${esc(name)}</b> ${f&&f!=="In range"?`<span class="chip pending">${f}</span>`:`<span class="chip">${f||"—"}</span>`} ${x.check?`<span class="chip dusk">check</span>`:""}</div>
         <div class="labval"><b>${esc(x.value)}</b> ${esc(x.unit)} <small class="muted">range ${esc(range(x))} · ${fmtD(x.date)}</small></div>
         ${xs.length>1?`<small class="muted">Before: ${xs.slice(1).map(y=>`${esc(y.value)} (${fmtD(y.date)})`).join(", ")}</small>`:""}
         ${x.note?`<small class="muted">${esc(x.note)}</small>`:""}
-        <div class="chips" style="gap:6px"><button class="linkbtn" data-labfix="${esc(x.id)}">Fix this number</button><button class="linkbtn" data-labdel="${esc(x.id)}">Delete</button></div>
+        <div class="chips" style="gap:6px"><button class="linkbtn" data-labfix="${esc(x.id)}">Fix this number</button><button class="linkbtn" data-labnote="${esc(x.id)}">${x.note?"Change note":"Add a note"}</button><button class="linkbtn" data-labdel="${esc(x.id)}">Delete</button></div>
       </div>`;}).join("")}</div>
   </section>
   <section class="panel"><h2>Visits</h2>
@@ -2016,6 +2105,9 @@ view.addEventListener("change",e=>{
   if((TAB==="lite" || LITE.eat || t.dataset.litewhen || t.dataset.liteafter) && liteChange(t)) return;
   if(t.dataset.sincefrom!==undefined){ S.sinceFrom = t.value || ""; if(!S.sinceFrom) delete S.sinceFrom; save(); render(); return; }
   if(t.dataset.diag){ setDiag(t.dataset.diag, t.checked); render(); toast(t.checked?"Added. Its questions are in your doctor list.":"Removed"); return; }
+  if(t.dataset.btype!==undefined){ const was = !!S.btOn; S.bloodType = t.value; if(was) setBT(!!BLOOD_TYPE_LISTS[t.value]); else save(); render(); return; }
+  if(t.dataset.bton!==undefined){ setBT(t.checked); render(); return; }
+  if(t.dataset.btrule){ setBTRule(t.dataset.btrule, t.checked); render(); return; }
   if(t.dataset.diagrule){ const [id,k] = t.dataset.diagrule.split(":"); setDiagRule(id, k, t.checked); render(); return; }
   if(t.dataset.done==="cook"){ const lg = dayLog(t.dataset.day);
     if(t.checked && !lg.cooked){ const items = cookPlanFor(parseYmd(t.dataset.day)); lg.cooked = items.map(x=>({id:x.id, n:BASES[x.id].yield*x.batches}));
@@ -2054,7 +2146,7 @@ view.addEventListener("change",e=>{
   if(t.dataset.feelnote){ const lg = dayLog(t.dataset.feelnote); lg.feel = Object.assign({}, lg.feel, {note:t.value}); lg.done.checkin = true; save(); return; }
   if(t.dataset.wsizes){ const xs = t.value.split(/[ ,]+/).map(Number).filter(x=>x>0&&x<200); S.waterSizes = xs.length? xs.slice(0,5) : [4,8]; save(); render(); return; }
   if(t.id==="lb-days"){ S.lbDays = +t.value; save(); render(); return; }
-  if(t.id==="bkCombine" && t.files && t.files[0]){ const r = new FileReader(); r.onload = ()=>{ try{ const v = JSON.parse(r.result); const st = v && v.state && typeof v.state==="object" ? v.state : v; if(!st || typeof st!=="object" || !st.log) throw 0; combineFrom(st); }catch(_){ toast("That file isn't an all systems you backup"); } }; r.readAsText(t.files[0]); t.value=""; return; }
+  if(t.id==="bkCombine" && t.files && t.files[0]){ const r = new FileReader(); r.onload = ()=>{ try{ const v = JSON.parse(r.result); const uu = v && v.update; if(uu && typeof uu==="object"){ applyUpdate(uu); return; } const st = v && v.state && typeof v.state==="object" ? v.state : v; if(!st || typeof st!=="object" || !st.log) throw 0; combineFrom(st); }catch(_){ toast("That file isn't an all systems you backup"); } }; r.readAsText(t.files[0]); t.value=""; return; }
   if(t.id==="bkFile" && t.files && t.files[0]){ const r = new FileReader(); r.onload = ()=>{ try{ const v = JSON.parse(r.result); if(!v || typeof v!=="object" || !v.supplements) throw 0; S = merge(v); save(); toast("Backup loaded"); render(); }catch(_){ toast("That file isn't a all systems you backup"); } }; r.readAsText(t.files[0]); return; }
   if(t.dataset.rh){ S.rhythm[t.dataset.rh]=t.value; save(); render(); return; }
   if(t.dataset.rhn){ S.rhythm[t.dataset.rhn]=t.value===""?null:Number(t.value); save(); render(); return; }
@@ -2062,12 +2154,13 @@ view.addEventListener("change",e=>{
   if(t.dataset.rhw){ S.rhythm.walkAfter=Object.assign({}, S.rhythm.walkAfter, {[t.dataset.rhw]:t.checked}); save(); return; }
   if(t.dataset.pstr){ S[t.dataset.pstr]=t.value; save(); render(); return; }
   if(t.dataset.pbool){ S[t.dataset.pbool]=t.checked; save(); return; }
+  if(t.dataset.rulep){ S.rules = S.rules||{}; S.rules[t.dataset.rulep] = t.value==="" ? null : Number(t.value); save(); return; }
   if(t.dataset.p){ S[t.dataset.p] = t.type==="number"||t.tagName==="SELECT" ? Number(t.value) : t.value; save(); return; }
   if(t.dataset.nc){ S.nextCook[t.dataset.nc]=t.value; save(); return; }
 });
 view.addEventListener("click",async e=>{
   const t = e.target;
-  { const b = t.closest && t.closest("[data-eckadd],[data-eckdone]"); if(b && eckClick(b)) return; }
+  { const b = t.closest && t.closest("[data-eckadd],[data-eckdone],[data-ecknoeat],[data-eckback]"); if(b && eckClick(b)) return; }
   if((TAB==="lite" || LITE.eat || (t.dataset && (t.dataset.liteeat || t.dataset.liteaddsupp || t.dataset.liteedit!==undefined || t.dataset.liteatedel!==undefined))) && liteClick(t)) return;
   if(t.dataset.pfgrocery){ await pfToGrocery(); render(); toast("Added to your grocery list"); return; }
   if(t.dataset.diagadd){ const g = id=>((document.getElementById(id)||{}).value||"").trim(), name = g("dg-name");
@@ -2124,6 +2217,11 @@ view.addEventListener("click",async e=>{
   }
   if(t.dataset.labfix){ const x=S.labs.find(v=>v.id===t.dataset.labfix); if(!x) return;
     const box=t.closest(".labrow"); box.insertAdjacentHTML("beforeend",`<div class="chips" style="gap:6px"><input type="number" step="any" id="fix-${esc(x.id)}" value="${esc(x.value)}" style="width:8em"><button class="btn ghost" data-labsave="${esc(x.id)}">Save</button></div>`); t.remove(); return; }
+  if(t.dataset.labnote){ const x=S.labs.find(v=>v.id===t.dataset.labnote); if(!x) return;
+    t.closest(".labrow").insertAdjacentHTML("beforeend",`<div class="chips" style="gap:6px"><input type="text" id="note-${esc(x.id)}" value="${esc(x.note||"")}" placeholder="Note"><button class="btn ghost" data-labnotesave="${esc(x.id)}">Save</button></div>`); t.remove(); return; }
+  if(t.dataset.labnotesave){ const x=S.labs.find(v=>v.id===t.dataset.labnotesave); if(!x) return; x.note=document.getElementById("note-"+x.id).value.trim(); save(); renderLabs(); toast("Note saved"); return; }
+  if(t.id==="labDateNote"){ const d=document.getElementById("ld-date").value, n=document.getElementById("ld-note").value.trim(); if(!n){ toast("Write the note first"); return; }
+    let c=0; for(const x of (S.labs||[])) if(x.date===d && !(x.note||"").includes(n)){ x.note=((x.note||"")+" "+n).trim(); c++; } save(); renderLabs(); toast("Added to "+c+" result"+(c===1?"":"s")); return; }
   if(t.dataset.labsave){ const x=S.labs.find(v=>v.id===t.dataset.labsave); const v=document.getElementById("fix-"+x.id).value; if(v!==""){ x.value=Number(v); x.check=false; save(); renderLabs(); toast("Fixed"); } return; }
   if(t.dataset.labdel){ if(t.dataset.armed){ S.labs=S.labs.filter(x=>x.id!==t.dataset.labdel); save(); renderLabs(); } else { t.dataset.armed="1"; t.textContent="Tap again to delete"; } return; }
   if(t.id==="visitAdd"){ const g=id=>document.getElementById(id).value.trim(); if(!g("vs-summary")&&!g("vs-changes")){ toast("Write what you talked about"); return; }

@@ -474,6 +474,77 @@
    ],
    "status": "cited",
    "note": "Used only if you turn on Your own AI and add your own key. How the app sends your text to Gemini."
+  },
+  {
+   "id": "dadamo-typebase-o-2000",
+   "title": "\"Type O Foods\" typebase, version 4.3 (October 2000), based on the books Eat Right 4 Your Type and Cook Right 4 Your Type",
+   "org": "Peter D'Adamo",
+   "kind": "Book",
+   "url": "https://www.dadamo.com/",
+   "topics": [
+    "Blood type food lists"
+   ],
+   "status": "cited",
+   "note": "The main source for the type O list. Its ratings are written here in our own words. It has more levels than avoid: rare (0 to 1 times a week), a few times a month, and avoid only with a weight-loss goal or ongoing inflammation."
+  },
+  {
+   "id": "dadamo-type-o",
+   "title": "Type O diet (Live Right 4 Your Type, type O secretor avoid list), practitioner summary",
+   "org": "Peter D'Adamo, summarized by True Medicine",
+   "kind": "Handout",
+   "url": "https://truemedicine.com.au/wp-content/uploads/Type%20O%20Diet.pdf",
+   "topics": [
+    "Blood type food lists"
+   ],
+   "status": "cited"
+  },
+  {
+   "id": "dadamo-errata",
+   "title": "Blood type diet corrections (errata)",
+   "org": "Peter D'Adamo",
+   "kind": "Web page",
+   "url": "https://www.dadamo.com/errata/smartfaq.cgi?cat=1075204426",
+   "topics": [
+    "Blood type food lists"
+   ],
+   "status": "cited"
+  },
+  {
+   "id": "cusack-2013",
+   "title": "Blood type diets lack supporting evidence: a systematic review",
+   "org": "Cusack L, et al. American Journal of Clinical Nutrition, 2013",
+   "kind": "Systematic review",
+   "url": "https://pubmed.ncbi.nlm.nih.gov/23697707/",
+   "topics": [
+    "Blood type food lists"
+   ],
+   "status": "cited"
+  },
+  {
+   "id": "nccih-red-yeast-rice",
+   "title": "Red Yeast Rice",
+   "org": "National Center for Complementary and Integrative Health (NIH)",
+   "kind": "Web page",
+   "url": "https://www.nccih.nih.gov/health/red-yeast-rice",
+   "topics": [
+    "Low-mold list",
+    "Supplements"
+   ],
+   "status": "cited",
+   "note": "Some red yeast rice products contain citrinin, a toxin made by mold."
+  },
+  {
+   "id": "medlineplus-psyllium",
+   "title": "Psyllium",
+   "org": "MedlinePlus (U.S. National Library of Medicine)",
+   "kind": "Web page",
+   "url": "https://medlineplus.gov/druginfo/meds/a601104.html",
+   "topics": [
+    "Fiber",
+    "Supplements"
+   ],
+   "status": "cited",
+   "note": "Fiber can make other medicines work less well, so they are usually spaced a few hours apart. Used for High fiber now."
   }
  ]
 }
